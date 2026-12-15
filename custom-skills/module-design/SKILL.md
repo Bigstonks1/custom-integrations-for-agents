@@ -1,6 +1,6 @@
 ---
 name: module-design
-description: Rules for designing and refactoring modules and interfaces. Deep modules, seams, the deletion test, pure core with a thin shell, validation only at boundaries, low reader load, turning repeated lessons into checks, and proving work on the real thing. Use when designing a module or API, planning a refactor, reviewing architecture, or deciding where logic and validation belong.
+description: Rules for designing and refactoring modules and interfaces. Deep modules, seams, the deletion test, pure core with a thin shell, validation only at boundaries, low reader load, turning repeated lessons into checks, proving work on the real thing, and when to use classes, composition over inheritance, polymorphism, encapsulation and substitution. Use when designing a module, class or API, planning a refactor, reviewing architecture, or deciding where logic and validation belong.
 ---
 
 # Module design
@@ -28,6 +28,14 @@ description: Rules for designing and refactoring modules and interfaces. Deep mo
 11. **Delete what is deprecated.** Agents and people copy existing examples. Migrate callers, then delete the old API.
 12. **Prove it works on the real thing.** Run the feature, read the real value, look at the diff, click through the running app. "It compiles", file timestamps and self-reports do not count. Script the check when you can. If the project has a `verify-<app>` skill, ask the user whether to use it.
 
+## Classes and inheritance
+
+13. **A class must own an invariant.** Use a class when instances hold state that must stay consistent (a connection, a cache, a parser position). If it has no state, or its state is a bag of fields, use functions and a type. A class with one public method is a function.
+14. **Compose; do not inherit for reuse.** Inherit only for a true "is-a" that the language or framework requires (an `Error` subclass, a framework base class). To share behavior, pass in a collaborator (rule 6) or call a shared function. Never more than one level of your own inheritance.
+15. **Polymorphism is a seam, so rule 4 applies.** Replace a type switch with polymorphism only when several variants exist now. In TypeScript, prefer a discriminated union with an exhaustive switch (see the `ts-types` skill) over a class hierarchy when the set of variants is closed and known.
+16. **Encapsulate behavior, not fields.** Do not add getters and setters for every field. Expose operations that keep the invariant (`account.withdraw(x)`, not `setBalance`). Make fields private and readonly by default.
+17. **Subtypes keep the contract.** A subclass or implementation must accept every input the base accepts and honor every promise it makes. If it has to throw "not supported", it is not a subtype: split the interface.
+
 ## When planning a change
 
 1. Name the modules it touches and the interface each exposes now.
@@ -39,6 +47,8 @@ description: Rules for designing and refactoring modules and interfaces. Deep mo
 ## Sources
 
 - Matt Pocock: `codebase-design` skill (github.com/mattpocock/skills, MIT); course-video-manager `CODING_STANDARDS.md` ("Deep modules", "Design for testability", "Global APIs have one owner").
-- John Ousterhout, *A Philosophy of Software Design* (deep modules).
+- John Ousterhout, *A Philosophy of Software Design* (deep modules, information hiding).
+- Gamma, Helm, Johnson and Vlissides, *Design Patterns* ("favor object composition over class inheritance").
+- Barbara Liskov and Jeannette Wing, "A Behavioral Notion of Subtyping" (substitution, rule 17).
 - Lauren Tan: pstack `principle-boundary-discipline`, `principle-minimize-reader-load`, `principle-encode-lessons-in-structure`, `principle-prove-it-works`, `principle-migrate-callers-then-delete-legacy-apis` (github.com/cursor/plugins, MIT); talk "All Code Is Slop (Except Mine)".
 - Rewritten in our own words.
