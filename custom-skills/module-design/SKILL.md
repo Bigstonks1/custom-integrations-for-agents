@@ -12,13 +12,18 @@ description: Rules for designing and refactoring modules and interfaces. Deep mo
 - **Depth**: how much the module does for the size of its interface. Deep = small interface, much behind it.
 - **Seam**: a place where one implementation can replace another without changing callers. The interface is the seam.
 - **Adapter**: a module that fits one interface onto another.
+- **Leverage**: what callers get from depth. One interface to learn gives them much behavior, at every call site and in every test.
+- **Locality**: what maintainers get from depth. A change, a bug or a check stays in one module and does not spread across callers.
+- **Boundary**: where data enters the system (CLI, config, env vars, network, storage). A boundary is not a seam.
+
+Use these words exactly. Do not write "component" or "service" for module, or "API" for interface.
 
 ## Rules
 
 1. **Prefer deep modules.** Fewer methods, simpler parameters, more complexity hidden inside. A wide interface that passes through to thin code is a cost.
 2. **The interface is the test surface.** Test through it. If a test needs an internal, the interface is wrong (see the `test-rules` skill).
 3. **The deletion test.** Imagine deleting the module and inlining its code at every caller. If the callers get simpler, or nothing changes, the module should not exist.
-4. **One adapter is a guess.** Do not add an interface or adapter for a second implementation that does not exist yet. Add the seam when the second one arrives, or when tests need it at a real boundary.
+4. **One adapter is a guess.** Do not add an interface or adapter for a second implementation that does not exist yet. Add the seam when the second one arrives, or when tests need it at a real boundary. Two adapters (for example, production and a test fake) make a real seam.
 5. **Pure core, thin shell.** Put decisions in pure functions with no framework, I/O, clock or randomness. The shell (handlers, hooks, CLI) reads inputs, calls the core, and performs the result.
 6. **Accept dependencies, do not create them.** Pass clients, clocks and stores in.
 7. **Validate at boundaries only.** Parse CLI args, config, env vars, network and database data into domain types where they enter. Inside, trust the types: no repeated checks, no redundant null guards. Keep transport and framework types out of the core's interface.
@@ -44,9 +49,14 @@ description: Rules for designing and refactoring modules and interfaces. Deep mo
 4. Say which part is pure and how it is tested.
 5. Write each step with a check you can observe.
 
+## Going deeper
+
+- **To deepen a group of shallow modules**, read [`references/deepening.md`](references/deepening.md). It sorts the dependencies into four kinds, and says how to test each kind and which old tests to delete.
+- **To compare different interfaces for one module**, read [`references/design-it-twice.md`](references/design-it-twice.md). It asks the user how many subagents to start, then compares their designs.
+
 ## Sources
 
-- Matt Pocock: `codebase-design` skill (github.com/mattpocock/skills, MIT); course-video-manager `CODING_STANDARDS.md` ("Deep modules", "Design for testability", "Global APIs have one owner").
+- Matt Pocock: `codebase-design` skill with `DEEPENING.md` and `DESIGN-IT-TWICE.md` (github.com/mattpocock/skills at commit `0cf239c`, MIT); course-video-manager `CODING_STANDARDS.md` ("Deep modules", "Design for testability", "Global APIs have one owner").
 - John Ousterhout, *A Philosophy of Software Design* (deep modules, information hiding).
 - Gamma, Helm, Johnson and Vlissides, *Design Patterns* ("favor object composition over class inheritance").
 - Barbara Liskov and Jeannette Wing, "A Behavioral Notion of Subtyping" (substitution, rule 17).

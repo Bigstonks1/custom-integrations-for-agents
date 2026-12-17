@@ -66,6 +66,7 @@ Mock only at system boundaries: external APIs, time, randomness, and the file sy
 - UI logic goes in pure functions or reducers, tested without rendering (see the `react-state` skill).
 - Component tests are rare: only for wiring and browser-only behavior. Run them in a real browser when the project supports it.
 - End-to-end tests cover the few journeys that must never break.
+- When you merge shallow modules into a deep one, replace their tests with tests at the new interface. Delete the old ones. See `module-design/references/deepening.md`.
 
 ## TDD loop for a bug fix
 

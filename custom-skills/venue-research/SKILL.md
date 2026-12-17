@@ -22,7 +22,7 @@ Only ask the user what the repo cannot tell you.
 
 ## 2. Always ask before you search
 
-Ask with one `AskUserQuestion` call. Put the recommended option first and add "(Recommended)" to its label. Say in each description why it fits this project. "Other" lets the user type a custom answer.
+Ask with one `AskUserQuestion` call, as the `asking-the-user` skill says. Say in each description why it fits this project.
 
 1. **Venues** (multiSelect). The tool allows four options, so group the venues:
    - the set recommended for this project, which can mix default venues and other venues from `recommendations.md`;
@@ -35,7 +35,7 @@ Ask with one `AskUserQuestion` call. Put the recommended option first and add "(
 3. **What to look for** (multiSelect). Pick four from `recommendations.md` that fit the project, for example methods and baselines, datasets and metrics, papers with code, limitations and negative results, the newest state of the art.
 4. **Scope and output.** Recommend a year range, a paper count and a location for the notes file in one option. Offer two other sizes.
 
-Then ask how many subagents to use. Tell the user the number of venue groups (N), and recommend N when N ≤ 5, otherwise 5. The choices are the recommended number, one, none (you search in this session), or a number they type. Do not start any search or subagent before both answers.
+Then follow "How many subagents" in the `asking-the-user` skill. The items are the venue groups. Do not start any search before both answers.
 
 ## 3. Search the venues first
 
