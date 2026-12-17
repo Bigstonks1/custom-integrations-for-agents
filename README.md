@@ -36,3 +36,7 @@ To update, run `git pull` in the clone and copy the folders again.
 | ui-skills-root | |
 | venue-research | |
 | wait-what | User-invoked only (`/wait-what`). Grilling uses it at the end |
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Some skills come from other MIT projects. Those projects and their licences are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). A folder with its own `LICENSE` file uses that licence.
