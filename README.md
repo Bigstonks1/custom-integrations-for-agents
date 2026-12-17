@@ -18,7 +18,14 @@ To update, run `git pull` in the clone and copy the folders again.
 | comment-rules | |
 | create-verification-skill | User-invoked only (`/create-verification-skill`) |
 | design-pattern-tan-pocock | Entry point that loads the rule skills |
+| diagramming | Asks once for the method: plain text, Mermaid, Excalidraw or draw.io |
+| domain-modeling | Keeps `GLOSSARY.md` and ADRs |
 | extract-taste | |
+| grill-me | User-invoked only (`/grill-me`). Writes no files |
+| grill-with-docs | User-invoked only (`/grill-with-docs`). Grilling and domain-modeling |
+| grilling | Interview in rounds until no decision is open |
+| improve-codebase-architecture | User-invoked only (`/improve-codebase-architecture`) |
+| in-your-own-words | User-invoked only (`/in-your-own-words`). Grilling uses it at the end |
 | maintain-verification-skill | User-invoked only (`/maintain-verification-skill`) |
 | module-design | |
 | react-state | |
@@ -27,3 +34,4 @@ To update, run `git pull` in the clone and copy the folders again.
 | ts-types | |
 | ui-skills-root | |
 | venue-research | |
+| wait-what | User-invoked only (`/wait-what`). Grilling uses it at the end |
