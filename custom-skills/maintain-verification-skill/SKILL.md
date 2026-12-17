@@ -26,12 +26,7 @@ Only edit the verification skill's own directory (its SKILL.md, features/, and a
 
 1. **Index hygiene.** Read the feature map README and glob its sibling files. Fix missing, extra, duplicate, or dead entries. Lightweight; no generated inventory.
 
-2. **Ask how many subagents.** Always ask before the source wave, with `AskUserQuestion`. Tell the user:
-   - the number of feature files (N), with their names;
-   - the recommended number of subagents: N when N ≤ 5, otherwise 5, each taking a group of features;
-   - the choices: the recommended number, **one** (a single subagent reads every feature), **none** (you read the source yourself, in this session), or a number they type.
-
-   Do not start any subagent before the user answers. With fewer subagents than features, split the features into even groups.
+2. **Ask how many subagents.** Before the source wave, follow "How many subagents" in the `asking-the-user` skill. The items are the feature files.
 
 3. **Source wave.** Read-only `Explore` subagents (or you, if the user chose none), launched concurrently. Each explains "how does this user-facing feature work?" from source for its features, flags likely doc drift with citations, and returns one concise live-verification recipe per feature. Subagents never drive the app and never edit files. Return shape per feature: feature summary / source entry points / likely drift or none / one recipe.
 

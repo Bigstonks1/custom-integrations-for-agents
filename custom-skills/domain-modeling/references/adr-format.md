@@ -25,11 +25,7 @@ Add these sections only when they help:
 
 ## When to offer an ADR
 
-All three must be true:
-
-1. **Hard to undo.** A change of mind later costs much.
-2. **Not clear without the reason.** A future reader will look at the code and ask "why did they do this?"
-3. **A real choice.** There were real alternatives, and the team chose one for a reason.
+Offer one only when the decision passes the three tests in [`../SKILL.md`](../SKILL.md): hard to undo, not clear without the reason, and a real choice.
 
 If a decision is easy to undo, the team can simply undo it. If nobody will ask why, nobody needs the answer. If there was no real alternative, there is nothing to record.
 
@@ -51,7 +47,7 @@ Do not edit the old ADR to tell a story. Follow the `comment-rules` skill: no hi
 2. Put the old approach under its **Considered options**: "We did X. We stopped because Y."
 3. Delete the old ADR. Git keeps it.
 
-Also delete any ADR that does not pass the three tests above.
+Also delete any ADR that does not pass the three tests.
 
 ## Source
 

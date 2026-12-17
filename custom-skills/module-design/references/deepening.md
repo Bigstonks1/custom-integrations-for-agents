@@ -15,7 +15,7 @@ The kind tells you where the seam goes and how the tests cross it.
 
 ## 2. Keep the seams honest
 
-- Add a port only when you can name two adapters, usually production and test. One adapter is only indirection.
+- Add a port only when it has two adapters (rule 4 in [`../SKILL.md`](../SKILL.md)).
 - A deep module can have internal seams for its own tests. Do not put an internal seam in the interface only because a test uses it.
 
 ## 3. Replace the tests, do not add layers

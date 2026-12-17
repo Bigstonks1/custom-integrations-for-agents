@@ -15,6 +15,7 @@ To update, run `git pull` in the clone and copy the folders again.
 
 | Skill | Note |
 |---|---|
+| asking-the-user | Picker and subagent-count rules that other skills point to |
 | comment-rules | |
 | create-verification-skill | User-invoked only (`/create-verification-skill`) |
 | design-pattern-tan-pocock | Entry point that loads the rule skills |

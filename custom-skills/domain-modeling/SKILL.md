@@ -7,7 +7,17 @@ description: Build and keep a project's domain model in GLOSSARY.md and short AD
 
 Keep the project's words and its hard decisions in files that the next agent reads. `GLOSSARY.md` holds the words. ADRs hold the reasons for decisions that the code cannot show. The code holds everything else.
 
-Only read `GLOSSARY.md` when you only need its words. Use this skill when you change the model: you challenge a term, test it with a case, or write a term or a decision down.
+If you only need the project's words, follow [Use the glossary](#use-the-glossary). Use the rest of this skill when you change the model: you challenge a term, test it with a case, or write a term or a decision down.
+
+## Use the glossary
+
+Other skills point here when they write for the user.
+
+1. Find the glossary:
+   - If `GLOSSARY-MAP.md` is at the root, read it. Then read the `GLOSSARY.md` of the context that the topic is about. If the topic does not show the context, ask the user.
+   - If only a root `GLOSSARY.md` exists, read it.
+   - If neither exists, use plain words. Do not create a glossary only to use it.
+2. Use the glossary term for each thing. Do not use the words under `_Avoid_`.
 
 ## Files
 

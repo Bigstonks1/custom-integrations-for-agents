@@ -11,7 +11,7 @@ The user does not understand where you are. Explain it again:
 1. Give a little context first: what the work is, and where it is now.
 2. Then say the point again. Use other words than the first time, not the same sentences.
 3. Write in STE (the `ste-writing` skill): short sentences, one idea in each sentence, active voice, common words.
-4. Use the terms from `GLOSSARY.md`. If the repo has a `GLOSSARY-MAP.md`, follow it to the correct glossary. Do not use the words under `_Avoid_`.
+4. Use the glossary terms (see "Use the glossary" in the `domain-modeling` skill).
 5. If the point is a mapping or a flow with three or more parts, draw it (the `diagramming` skill).
 
 Do not add new information or new work. Explain only what you already said.

@@ -13,9 +13,8 @@ Read these two skills in full before the first question. Then follow both togeth
 
 Tell the user that you loaded both. If you did not load both, the session is not this skill.
 
-- Read `GLOSSARY.md` and the ADRs in the area before the first round. Use their terms in every question.
-- When the user agrees on a term, write it to `GLOSSARY.md` in that round.
-- When a decision passes the three ADR tests, offer the ADR at the end of the round. Write it only after a yes.
+- Read the glossary and the ADRs in the area before the first round.
+- In each round, follow "During the session" in `domain-modeling`: it says when to write a term and when to offer an ADR. Offer each ADR at the end of the round.
 
 ## Source
 

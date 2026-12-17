@@ -50,13 +50,7 @@ A repo with more than one context has a `GLOSSARY-MAP.md` at the root, and one `
 
 Decisions for the whole system go in the root `docs/adr/`. Decisions for one context go in that context's `docs/adr/`.
 
-Find the layout:
-
-1. If `GLOSSARY-MAP.md` exists, read it to find the contexts.
-2. If only a root `GLOSSARY.md` exists, the repo has one context.
-3. If neither exists, create a root `GLOSSARY.md` when the first term is agreed.
-
-If the repo has more than one context and the topic does not show which one, ask the user.
+To find the glossary for a topic, see "Use the glossary" in [`../SKILL.md`](../SKILL.md). If no glossary exists, create a root `GLOSSARY.md` when the first term is agreed.
 
 ## Source
 

@@ -12,17 +12,17 @@ Write this for the user before any subagent starts:
 
 ## 2. Ask how many subagents
 
-Always ask before you start a subagent. Use `AskUserQuestion`. Give these options, recommended first:
+Follow "How many subagents" in the `asking-the-user` skill, with these options in place of its own:
 
 - **3 subagents (Recommended).** Constraints A, B and C below.
 - **4 subagents.** Constraints A to D. Recommend this one first when a dependency is remote.
 - **None.** You write the designs yourself, in this session.
 
-The picker always has an "Other" box. Tell the user that they can type a different number there. Do not start a subagent before the user answers. If the user picks a number above 4, give each extra subagent a new constraint and tell the user what it is.
+If the user picks a number above 4, give each extra subagent a new constraint and tell the user what it is.
 
 ## 3. Start the subagents
 
-Start the subagents at the same time, each with a fresh context. Give each one a technical brief: file paths, the coupling, the kind of each dependency, and what sits behind the seam. Put the words from `../SKILL.md` and the project's `GLOSSARY.md` terms in the brief, so that all designs use the same names.
+Start the subagents at the same time, each with a fresh context. Give each one a technical brief: file paths, the coupling, the kind of each dependency, and what sits behind the seam. Put the words from `../SKILL.md` and the glossary terms (see "Use the glossary" in the `domain-modeling` skill) in the brief, so that all designs use the same names.
 
 Give each subagent a different constraint. Each design must be very different from the others.
 

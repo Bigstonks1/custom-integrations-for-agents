@@ -12,7 +12,7 @@ Say in your own words what you think the user's goals are, and what problem they
 - Say the goal first. Then say the problem, and why it matters to the user.
 - Say what is not part of the goal, if the conversation made it clear.
 - Say each thing that you assume and that the user did not say. Mark it "I assume".
-- Write in STE (the `ste-writing` skill). Use the terms from `GLOSSARY.md` if it exists.
+- Write in STE (the `ste-writing` skill). Use the glossary terms (see "Use the glossary" in the `domain-modeling` skill).
 - Keep it short: at most five sentences or five bullets.
 
 Then ask: "Is this correct?" If the user corrects you, say it again with the correction. Do not act until the user agrees.

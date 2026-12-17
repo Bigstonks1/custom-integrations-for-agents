@@ -30,18 +30,10 @@ Each round asks the full frontier, and nothing else. If question B depends on th
 1. **Find the facts first.** If a question needs a fact from the code, files or tools, find it yourself. Read files, or start an `Explore` subagent for a wide search. Never ask the user for a fact you can find.
    If a diagram has an item that can be a state or an edge, and the answer is not clear from `GLOSSARY.md` or from an earlier answer in this conversation, add one picker question to this round (see "Unclear items" in the `diagramming` skill).
 2. **Draw the complex mappings.** See [Diagrams](#diagrams).
-3. **Ask the closed questions with the picker.** A closed question has 2 to 4 clear answers. Use `AskUserQuestion`, at most 4 questions in each call. Make more calls if the round has more. Put your recommended option first, and add "(Recommended)" to its label.
-4. **Ask the open questions as text.** An open question needs the user's own words. Write these after the picker calls, in the format below. Then stop, and wait for the answers.
+3. **Ask the closed questions with the picker.** Follow the `asking-the-user` skill.
+4. **Ask the open questions as text.** Write these after the picker calls, in the format below. Then stop, and wait for the answers.
 
 If the round has no open questions, recompute the frontier after the picker answers, and start the next round.
-
-### Free-form answers
-
-The user can always answer in their own words:
-
-- The picker always shows an "Other" box. Do not add your own "Other" option, and do not ask the user to choose only from your options.
-- If an answer in "Other" or in a note changes the question, accept it. Do not force it back into one of your options.
-- A text question has no options. Give your recommendation, and let the user write anything.
 
 ### Text question format
 
@@ -60,17 +52,11 @@ Write each question, option and recommendation in STE (the `ste-writing` skill):
 
 - One question in each sentence. At most 20 words in each sentence.
 - Use the active voice and simple tenses. Use common, short words.
-- Use one term for each thing. If `GLOSSARY.md` exists, use its terms, and do not use the words under `_Avoid_`.
-- In the picker, the label is 1 to 5 words. The description says what happens if the user picks it.
-- The picker can hide the text in the chat. Make each picker question complete without that text. Name the items that it asks about.
+- Use one term for each thing. Use the glossary terms (see "Use the glossary" in the `domain-modeling` skill).
 
 ## Diagrams
 
-Draw a diagram when the user must agree on a mapping that has more than two or three parts. For example: modules and their seams, data flow, a state machine, ownership, or which old item maps to which new item. A diagram lets the user see a wrong link before they answer.
-
-1. Follow the `diagramming` skill. Use the method that the user picked at the start of the session.
-2. Show the diagram (or its file path) before the picker call, and name it in the picker question: "Is the mapping in diagram D2 correct?"
-3. Draw again when an answer changes the mapping. Give the new diagram a new number.
+Follow the `diagramming` skill. It says when to draw, and how to number a diagram and name it in a question. Use the method that the user picked at the start of the session. Show the diagram (or its file path) before the picker call that asks about it.
 
 If the `diagramming` skill is not installed, draw a plain-text diagram in a code block, and number it.
 
@@ -94,7 +80,7 @@ Do these steps in this order:
    - Both: do "In your own words" first, then "Wait, what?".
 
    If the user corrects you, change the decisions. If a correction opens a new decision, go back to the rounds.
-3. **Final map.** Draw one diagram of the whole design that you and the user agreed on, with the method that the user picked. Show each state and each edge (see "States and edges" in the `diagramming` skill), and the question number that decided each one. Mark each open decision as open. This is the only diagram that shows all states at one time. If it has more than about 12 states, draw one map for each area.
+3. **Final map.** Draw one diagram of the whole design that you and the user agreed on, with the method that the user picked. Show each state and each edge (see "States and edges" in the `diagramming` skill), and the question number that decided each one. Mark each open decision as open. If it has more than about 12 states, draw one map for each area.
 4. **Confirm.** Ask with `AskUserQuestion` if the map is correct. Name the map number in the question. Do not act on the plan until the user confirms.
 
 ### After the work

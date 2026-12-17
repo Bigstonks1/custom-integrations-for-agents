@@ -11,7 +11,7 @@ A diagram lets the user see a wrong link before they agree to it. Draw one only 
 
 Before the first diagram in a conversation, ask the user which method to use. Ask one time only. Use the same method for the rest of the conversation. If the user asks for a different method later, change to it.
 
-Use `AskUserQuestion` with these options, in this order:
+Ask it as the `asking-the-user` skill says, with these options, in this order:
 
 | Label | Description |
 |---|---|
@@ -20,7 +20,7 @@ Use `AskUserQuestion` with these options, in this order:
 | Excalidraw | A hand-drawn style `.excalidraw` file that opens in Excalidraw. |
 | draw.io | A `.drawio` file that opens in draw.io. |
 
-The picker always shows an "Other" box. If the user writes another method there (for example FigJam, or an image), use it. For FigJam, use the `figma:figma-generate-diagram` skill if it is installed.
+If the user writes another method in "Other" (for example FigJam, or an image), use it. For FigJam, use the `figma:figma-generate-diagram` skill if it is installed.
 
 If another skill already asked this question in the conversation, do not ask again.
 
@@ -62,7 +62,7 @@ Some items can be a state or an edge. For example:
 
 Do these steps for each item:
 
-1. Look for the item in `GLOSSARY.md`. If its definition makes the answer clear, use that, and do not ask.
+1. Look for the item in the glossary (see "Use the glossary" in the `domain-modeling` skill). If its definition makes the answer clear, use that, and do not ask.
 2. If the item fits the tables above with only one meaning, use that, and do not ask.
 3. If not, ask the user one time. In a grilling session, add the question to the current round as a picker question, with your recommendation first: "Is the Kafka `orders` topic a state or an edge in the diagrams?" Outside grilling, ask it with `AskUserQuestion` before you draw.
 4. Keep the answer for the rest of the conversation. Do not write it to `GLOSSARY.md` or to other project files. The glossary holds what words mean, not how to draw them.
@@ -95,9 +95,9 @@ The final map at the end of a session is the only diagram that shows all parts a
 ## Numbers and names
 
 - Give each diagram a number: D1, D2, D3. Give each step of a series a sub-number: D3.1, D3.2.
-- Use the number when you ask about a diagram: "Is the mapping in diagram D2 correct?"
-- The picker can hide the chat text. Put the diagram number, and the file path if there is one, in the picker question.
-- Label each box and arrow with the terms from `GLOSSARY.md` if the file exists. Use short labels, at most five words.
+- Use the number, and the file path if there is one, when you ask about a diagram: "Is the mapping in diagram D2 correct?"
+- When an answer changes the mapping, draw it again with a new number.
+- Label each box and arrow with the glossary terms. Use short labels, at most five words.
 
 ## Methods
 
@@ -139,21 +139,24 @@ flowchart LR
 
 Use a `sequenceDiagram` only if the user asks for calls over time.
 
-Claude Code in a terminal shows the Mermaid code, not the picture. If the user cannot see the picture, offer an HTML page. Use the scaffold in `improve-codebase-architecture/references/html-report.md`, without the Tailwind script. Write it to the diagram folder, and open it.
+Claude Code in a terminal shows the Mermaid code, not the picture. If the user cannot see the picture, offer an HTML page. Use the scaffold in `improve-codebase-architecture/references/html-report.md`, without the Tailwind script. Write it and open it as [Files for the user](#files-for-the-user) says.
 
 ### Excalidraw and draw.io
 
-Write a file for each diagram, and open it:
+Write a file for each diagram, as [Files for the user](#files-for-the-user) says. Use the file formats in [references/excalidraw.md](references/excalidraw.md) and [references/drawio.md](references/drawio.md).
 
-1. Write the file to the diagram folder: the OS temp folder (`$TMPDIR`, else `%TEMP%` on Windows, else `/tmp`), in a `diagrams/<topic>-<date>/` folder.
-2. Name each file with its number: `D2-checkout-flow.excalidraw` or `D2-checkout-flow.drawio`. Do not write over an old diagram. Write a new file, so the user can compare. In draw.io, one file can hold a series: one page for each step.
-3. Open the file: `start "" "<path>"` on Windows, `open` on macOS, `xdg-open` on Linux.
-4. Give the user the full path in the chat.
-5. If the file does not open, tell the user how to open it. For Excalidraw: drag the file into excalidraw.com. For draw.io: open app.diagrams.net, then **File > Open from > Device**.
+- Name each file with its number: `D2-checkout-flow.excalidraw` or `D2-checkout-flow.drawio`.
+- Do not write over an old diagram. Write a new file, so the user can compare. In draw.io, one file can hold a series: one page for each step.
+- If the file does not open, tell the user how to open it. For Excalidraw: drag the file into excalidraw.com. For draw.io: open app.diagrams.net, then **File > Open from > Device**.
 
-Use the file formats in [references/excalidraw.md](references/excalidraw.md) and [references/drawio.md](references/drawio.md).
+## Files for the user
 
-Do not write diagram files in the repo. If the user wants to keep a diagram, ask where to save it. Copy it there only after the user answers.
+Other skills point here when they write a file for the user to look at.
+
+1. Write the file to the OS temp folder (`$TMPDIR`, else `%TEMP%` on Windows, else `/tmp`). For diagrams, use a `diagrams/<topic>-<date>/` folder in it. Do not write the file in the repo.
+2. Open the file: `start "" "<path>"` on Windows, `open` on macOS, `xdg-open` on Linux.
+3. Give the user the full path in the chat.
+4. If the user wants to keep the file, ask where to save it. Copy it there only after the user answers.
 
 ## State machines
 
