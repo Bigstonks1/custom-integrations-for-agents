@@ -86,6 +86,8 @@ For each edit:
 
    For a project check, use `--proof full` with the evidence. For a replay, the script uses the verdict. It refuses the commit if the new copy did not win, or if the edit changed after the replay.
 
+   **The old text states something false, but the replay ended with "both":** a good agent worked around it. Show the user the result. If they keep the edit, use `--proof review` with `--answer "<their words>"`. Without the user, cancel it and save it as a proposal.
+
    With `copy: source`, this also updates the installed copy. If that copy has its own changes, the script stops. Show the difference, and ask before you use `--sync overwrite` or `--sync skip`.
 
 A skill is never deleted. If one must go, ask, then run `S archive <path> --why "<reason>" --approved "<words>"`. `S undo` puts it back.

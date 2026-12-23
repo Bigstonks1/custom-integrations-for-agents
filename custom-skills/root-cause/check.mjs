@@ -93,7 +93,7 @@ export function qaProblems(report) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [first, second] = process.argv.slice(2)
   const file = first === '--qa' ? second : first
-  if (!file) { console.error('Use: node check.mjs <note.md> [<base>], or node check.mjs --qa <report.md>'); process.exit(2) }
+  if (!file || process.argv.includes('--help')) { console.error('Use: node check.mjs <note.md> [<base>], or node check.mjs --qa <report.md>'); process.exit(2) }
   const text = readFileSync(file, 'utf8')
   let problems
   if (first === '--qa') problems = qaProblems(text)

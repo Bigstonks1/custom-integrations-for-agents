@@ -61,6 +61,11 @@ test('an incomplete run does not merge without the user, and the report names wh
   p.no(/no active run/, 'status')
 })
 
+test('without a run, a command says what to do', (t) => {
+  const p = project(t, { start: false })
+  p.no(/^REFUSED: There is no active run/, 'plan', p.json('plan.json', []))
+})
+
 test('the plan waits for the design, and the design waits for the user', (t) => {
   const p = project(t, { stages: { abTest: true }, approvals: ['design'], subagents: { build: 1, check: 1, prototype: 3 } })
   assert.match(p.plan(['a']).text, /design questions is on, but has no result/)

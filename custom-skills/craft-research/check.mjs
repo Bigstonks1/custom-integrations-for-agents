@@ -94,7 +94,7 @@ async function deadLinks(text) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const look = process.argv.includes('--look')
   const files = process.argv.slice(2).filter((a) => !['--links', '--look'].includes(a))
-  if (!files.length) { console.error('Use: node check.mjs <brief.md> ... [--links], or: node check.mjs --look <note.md>'); process.exit(2) }
+  if (!files.length || process.argv.includes('--help')) { console.error('Use: node check.mjs <brief.md> ... [--links], or: node check.mjs --look <note.md>'); process.exit(2) }
   const problems = []
   for (const file of files) {
     const text = readFileSync(file, 'utf8')

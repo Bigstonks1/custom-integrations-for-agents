@@ -10,6 +10,7 @@
 //                                             what an agent that knows neither copy decided
 //   commit <id> [--proof replay|review|full --evidence <text>] [--sync overwrite|skip]
 //                                             check the edit, copy it to the installed skill, log it
+//                                             a review after a replay needs --answer <the user's words>
 //   cancel <id>  |  undo <id>                 put the files back
 //   redo <id>                                 use an undone edit again
 //   diff <id>    |  list                      what one edit changed, or all edits
@@ -270,14 +271,23 @@ function replayEvidence(e) {
   return `Replay ${e.replays.length}, judged by ${r.by} without labels: ${r.evidence}`
 }
 
+// A review is weaker than a replay, so it cannot hide what a replay showed. Only the user can decide that.
+function reviewEvidence(e, evidence, answer) {
+  const text = requireText(evidence, '--evidence <what you saw>')
+  const r = e.replays?.at(-1)
+  if (!r) return text
+  if (!answer?.trim()) refuse(`Edit ${e.id} has a replay, so a review is not enough. Use --proof replay, or run: cancel ${e.id}. If the old text states something false, show the user the result of the replay. If they keep the edit, add --answer <the user's words>.`)
+  return `${text} Replay ${e.replays.length}: ${r.pick ? `${r.pick}. ${r.evidence}` : 'no verdict.'} The user: ${answer.trim()}`
+}
+
 const bytes = (path) => (!existsSync(path) ? 0 : statSync(path).isDirectory() ? files(path).reduce((n, f) => n + bytes(join(path, f)), 0) : readFileSync(path, 'latin1').replaceAll('\r\n', '\n').length)
 
-function commit(id, { proof, evidence, sync }) {
+function commit(id, { proof, evidence, sync, answer }) {
   const e = findEdit(id, 'open')
   if (e.items.every((i) => fingerprint(i.path) === i.before)) refuse(`Edit ${id} changed nothing. Make the change, or run: cancel ${id}`)
   if (proof && !['replay', 'review', 'full'].includes(proof)) refuse('Use --proof replay, review or full.')
   if (e.behaviour && !proof) refuse('This edit changes behaviour. Ask the user how to prove it, do that, then add --proof replay|review|full --evidence <what you saw>.')
-  if (proof === 'review') requireText(evidence, '--evidence <what you saw>')
+  if (proof === 'review') evidence = reviewEvidence(e, evidence, answer)
   else if (proof && e.items[0].type === 'checks') requireText(evidence, '--evidence <how the check failed on the mistake and passed on the correct code>')
   else if (proof) evidence = [replayEvidence(e), evidence?.trim()].filter(Boolean).join(' ')
   if (e.prune && e.items.reduce((n, item, i) => n + bytes(item.path) - bytes(editDir(id, `before-${i}`)), 0) >= 0) refuse(`Edit ${id} is a prune, but the text did not get shorter. Remove text, or use a normal edit.`)

@@ -79,6 +79,7 @@ export function commentProblems(diff) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.argv.includes('--help')) { console.error('Use: node check.mjs [<base>]'); process.exit(2) }
   const args = ['-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-color', '--src-prefix=a/', '--dst-prefix=b/', '-U0', process.argv[2] ?? 'HEAD']
   const r = spawnSync('git', args, { encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024 })
   if (r.status !== 0) { console.error(r.stderr || 'git did not start.'); process.exit(2) }
@@ -86,4 +87,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   for (const e of errors) console.log(`${e.path}:${e.line}: ${e.what}: ${e.text}`)
   for (const h of hints) console.log(`${h.path}:${h.line}: look: ${h.what} ${h.text}`)
   if (errors.length) process.exitCode = 1
+  else console.log('No comment rule is broken.')
 }

@@ -138,6 +138,20 @@ test('a replay counts only if an agent without labels prefers the new copy', (t)
   assert.match(w.ok('list'), /proof replay \(4 replays\)/)
 })
 
+test('a review cannot replace a replay that did not prove the edit, unless the user says so', (t) => {
+  const w = world(t)
+  const id = w.begin('repo/notes')
+  w.write('repo/notes/SKILL.md', FIXED)
+  const review = ['commit', id, '--proof', 'review', '--evidence', 'the old command is wrong']
+  w.replay(id)
+  w.no(/has a replay/, ...review)
+  w.ok(...w.verdict(id, 'both'))
+  w.no(/has a replay/, ...review)
+  w.ok(...review, '--answer', 'keep it, the old command is wrong')
+  const saved = JSON.parse(w.read(`state/edits/${id}/edit.json`))
+  assert.match(saved.evidence, /the old command is wrong.*Replay 1: both.*The user: keep it/)
+})
+
 test('a prune needs the user, makes the text shorter, and passes if nothing got worse', (t) => {
   const w = world(t)
   w.no(/Only the user removes a rule/, 'begin', w.path('repo/notes'), '--why', 'a check covers it', '--behaviour', 'yes', '--prune')

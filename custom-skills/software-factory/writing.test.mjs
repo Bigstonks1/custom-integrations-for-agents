@@ -148,3 +148,14 @@ test('text that sounds generated is an error, and normal text with the same sign
   for (const text of correct) assert.equal(ste(text), '', text)
   assert.match(steProblems('It saves the file, ensuring speed.').hints[0].what, /can add no fact/)
 })
+
+test('each check script explains itself, and a pass is not silent', (t) => {
+  const p = project(t, { start: false })
+  const run = (script, ...args) => spawnSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args], { cwd: p.dir, encoding: 'utf8' })
+  for (const script of ['../comment-rules/check.mjs', '../craft-research/check.mjs', '../root-cause/check.mjs', '../ste-writing/check.mjs', './writing.mjs']) {
+    const help = run(script, '--help')
+    assert.equal(help.status, 2, script)
+    assert.match(help.stderr, /^Use: node /, script)
+  }
+  assert.match(run('../comment-rules/check.mjs', 'main').stdout, /No comment rule is broken/)
+})

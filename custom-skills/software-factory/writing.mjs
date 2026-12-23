@@ -99,7 +99,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error(r.stderr || 'git did not start.')
     return process.exit(2)
   }
-  if (!process.argv[2]) { console.error('Use: node writing.mjs <run branch>'); process.exit(2) }
+  if (!process.argv[2] || process.argv.includes('--help')) { console.error('Use: node writing.mjs <run branch>'); process.exit(2) }
   const problems = changeProblems(git, process.argv[2], 'HEAD')
   console.log(problems.length ? problems.join('\n') : 'The writing rules pass.')
   if (problems.length) process.exitCode = 1

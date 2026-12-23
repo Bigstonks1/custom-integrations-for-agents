@@ -101,7 +101,7 @@ export function steProblems(markdown) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const files = process.argv.slice(2)
-  if (!files.length) { console.error('Use: node check.mjs <file.md> ...'); process.exit(2) }
+  if (!files.length || process.argv.includes('--help')) { console.error('Use: node check.mjs <file.md> ...'); process.exit(2) }
   for (const file of files) {
     const { errors, hints } = steProblems(readFileSync(file, 'utf8'))
     for (const e of errors) console.log(`${file}:${e.line}: ${e.what}`)

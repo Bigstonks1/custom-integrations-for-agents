@@ -342,7 +342,7 @@ function withLock(name, wait, work) {
 }
 
 // Reads the run again inside the lock, so that two commands at the same time do not lose a change.
-const change = (work) => withLock('state', 5000, () => {
+const change = (work) => currentRun() && withLock('state', 5000, () => {
   const run = currentRun()
   const message = work(run)
   run.log.push(`${now()} ${process.argv.slice(2).join(' ')}`.slice(0, 400))
