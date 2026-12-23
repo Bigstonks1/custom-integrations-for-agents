@@ -24,7 +24,7 @@ Do not name files or lines. They change while other tickets land. Exception: a t
 
 ```
 Build one ticket. Work only in this worktree: <path>. Branch: <branch>.
-Read first: <spec.md>, <ticket file>, CLAUDE.md of the project.
+Read first: <spec.md> (use the interfaces under "Shared modules", and do not change them), GLOSSARY.md if there is one, <ticket file>, CLAUDE.md of the project.
 Prepare: <command>. Checks that must pass: <commands>.
 Follow the rules in <skills folder>/design-pattern-tan-pocock/SKILL.md, steps 2 to 6. Do not ask its questions: nobody can answer.
 <Second or third try: the last try failed because <reason>. Read the work in the worktree first. Keep what is good.>
@@ -34,6 +34,8 @@ Follow the rules in <skills folder>/design-pattern-tan-pocock/SKILL.md, steps 2 
 3. Do not make a check weaker: no skipped or deleted tests, no changed limits, no new ignore rules.
    Do not change these files: <protected files from the settings>, .claude/, .env. Do not add a dependency<, except the ones that the ticket names>.
 4. Run all the checks. Commit everything. Do not push, and do not touch other branches or worktrees.
+   A commit message says what changed, in at most 72 characters, and then why. Follow the commit style of the project, and STE.
+   <if writing is not off:> Run: node <skills folder>/software-factory/writing.mjs <run branch>. Correct what it finds.
    Put helper scripts in the temporary folder of the system, not next to the worktree.
 5. If you cannot finish, stop and say why. Do not make a part look done.
    A "software-factory guard" message is a limit that the user set. Do not look for a way around it. Stop, and return its text.
@@ -58,6 +60,20 @@ Fail the ticket only for something that you can show: a failed run, a wrong resu
 Taste is a note, not a failure.
 
 Return: accept pass or fail, with one line for each criterion / review pass or fail / for each problem: file, what happens, how to see it / notes.
+```
+
+## Final review brief
+
+```
+Review one whole run. Do not change files. Worktree: <run worktree>. Read: <spec.md>, and git diff <base>...<run branch>
+1. Problems: duplicate code, two ways to do one thing, a bug between two tickets, a gap against the spec.
+   For each one: file, what happens, how to see it.
+2. Architecture: read <skills folder>/module-design/SKILL.md. Look only at the modules that this diff changed or added.
+   Is a module shallow? Does a reader jump between many files for one concept? Does a module leak across its seam?
+   Apply the deletion test. Return at most 3 suggestions: the modules, the friction, and what gets deeper.
+   Do not suggest a change that an ADR in docs/adr/ rejects. No suggestion is a correct result.
+
+Return: pass or fail for part 1, with the problems / the suggestions of part 2. A suggestion never fails the review.
 ```
 
 Do not tell a builder or a checker that hidden scenarios exist.

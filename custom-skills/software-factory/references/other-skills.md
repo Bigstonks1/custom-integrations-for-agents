@@ -2,12 +2,15 @@
 
 Other skills ask the user before they start subagents, write files or commit. In a run, the user answered in the setup. Give the answer from this table, and do not ask again. This is true only for the choices that the setup named. A step that cannot be undone still needs the user.
 
-A skill with `disable-model-invocation: true` cannot be started with the Skill tool. Read its file, and follow it. These are `qa`, `self-improve`, `create-verification-skill`, `feature-map` and `maintain-feature-map`.
+A skill with `disable-model-invocation: true` cannot be started with the Skill tool. Read its file, and follow it. These are `grill-with-docs`, `improve-codebase-architecture`, `qa`, `self-improve`, `create-verification-skill`, `feature-map` and `maintain-feature-map`.
 
 | Skill | What it asks | Answer in a run |
 |---|---|---|
 | `asking-the-user` | How many subagents | The number in `subagents` for that stage |
-| `grilling` | The decisions, the diagram method, the last confirmation | Ask the user. Grilling is the part where the user is there. Its confirmation also approves `spec.md`, not the plan. |
+| `grilling` | The decisions, the last confirmation | Ask the user. Grilling is the part where the user is there. Its confirmation also approves `spec.md`, not the plan. |
+| `grilling`, `diagramming` | The diagram method | The setup asked it: `diagrams`. If it is `off`, use plain text in the grilling. |
+| `grill-with-docs` | A yes to a term or an ADR | Ask the user, as it says. Write in the run worktree, and commit there. |
+| `improve-codebase-architecture` | Which candidate to explore | Do not start it in a run: it needs the user. The final review brief does the small version. |
 | `ab-test` | Direction and pick | Always ask the user, and wait. No setting changes this. |
 | `ab-test` | How many versions to build | One. It becomes tickets. Skip its steps 5 and 6. |
 | `ab-test` | Where the files go | The prototype worktree in `.factory/runs/<run>/ab-test/<slug>/`, and the saved result in `.factory/runs/<run>/ab-test/<slug>.md` |

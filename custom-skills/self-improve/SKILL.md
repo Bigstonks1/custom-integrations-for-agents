@@ -88,7 +88,7 @@ A skill is never deleted. If one must go, ask, then run `S archive <path> --why 
 
 ## 5. Report
 
-For each edit, give the ID, the file, the lesson, the proof with its result, and the undo command. Then name the lessons that wait for the user. Edits in a source repo are not committed: say which files changed, and let the user commit.
+For each edit, give the ID, the file, the lesson, the proof with its result, and the undo command. Then name the lessons that wait for the user, and each area that needs `/improve-codebase-architecture`. Edits in a source repo are not committed: say which files changed, and let the user commit.
 
 ## Pending
 

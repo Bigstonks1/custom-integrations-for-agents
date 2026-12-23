@@ -33,6 +33,20 @@ It acts only in a session that used `factory.mjs`, and only while a run is activ
 
 `F gate` finds code that reached the run branch without a ticket.
 
+## What the writing rules find
+
+`writing.mjs` checks the text that a person reads. It uses `check.mjs` of `ste-writing` and of `comment-rules`.
+
+| Step | Text |
+|---|---|
+| `F plan` | `spec.md` and the new tickets |
+| `F built` | Each commit message, each added comment, and each added line of Markdown |
+| `F report` | `summary.md` and `map.md` |
+| `F gate` | `pr.md`: title, sections, each ticket that is not done, and STE |
+| `F finish` | The live pull request against `pr.md`, if `gh` can read it |
+
+It counts words and sentences, and finds words and patterns. It cannot see a comment that repeats the code, a wrong fact, or two names for one thing. The checker and the final review look for those. A refusal here is not a failed try.
+
 ## What it cannot do
 
 - It reads shell commands as text. It stops mistakes and short cuts. A command that hides what it does can pass, and only the diff check then finds what it did inside a ticket.

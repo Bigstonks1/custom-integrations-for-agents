@@ -44,7 +44,7 @@ Recommend 3 versions, and at most 5. In one picker call, confirm the number of v
 - **Isolated.** Work in a new worktree on a branch `prototype/<slug>`. Put it next to the project folder, for example `../<project>-prototype-<slug>`. Inside the project, its tests could find the prototype files. Each version has its own folder, and a subagent writes only there. Commit the versions on that branch when they run, so that the user can find them later.
 - **Blind.** Give each subagent the task, constraints, reference and its one-line difference. Do not give it the criteria or the other versions. With no subagents you know both, so say in the scores that the builder was not blind.
 - **Cheap.** No tests and no polish. Use stub data, and never write to real data.
-- **Easy to compare.** One command or one file opens all versions, with a labeled switch between them. For UI in an existing app, show them in the real page, with real density. For logic, run the same cases through each version, with at least one failure case. Show the full state after each step.
+- **Easy to compare.** One command or one file opens all versions, with a labeled switch between them. For UI in an existing app, show them in the real page, with real density. For logic, run the same cases through each version, with at least one failure case. Show the full state after each step. Also draw each state model as the `diagramming` skill says, because a table hides a missing transition.
 
 Run every version yourself before you show it. Take a screenshot of each UI version at the same sizes.
 
@@ -54,7 +54,9 @@ Show a table: criteria by version, each score from 1 to 5 with what you observed
 
 **The user picks.** Offer your recommendation, the other versions, and a mix of named parts. For a mix, describe the combined design in a few lines. If two parts conflict, prototype the mix before the build. If the user likes none, ask what is wrong, and go back to step 2 or 3.
 
-**Save the result** immediately after the pick, in `docs/ab-tests/<slug>.md`: the question, the constraints, the criteria, the references, the score table, the pick in the user's words, what the mix takes from each version, and the prototype branch. A later session, and `software-factory`, read this file. Tell the user its path. They decide if it goes into the repository.
+**Save the result** immediately after the pick, in `docs/ab-tests/<slug>.md`. Write it in STE (the `ste-writing` skill), and run the check of that skill on it. Keep the pick in the words of the user, in quotes.
+
+The file has the question, the constraints, the criteria, the references and the score table. It also has the pick, what the mix takes from each version, and the prototype branch. A later session, and `software-factory`, read this file. Tell the user its path. They decide if it goes into the repository.
 
 ## 5. Build
 

@@ -41,11 +41,12 @@ Use the first row that fits:
 
 | The lesson | Goes to |
 |---|---|
-| A type, lint rule or test can catch the mistake, and "checks" is allowed | A project check. An agent can skip a sentence. It cannot skip a failed check. |
+| A type, lint rule or test can catch the mistake, and "checks" is allowed | A project check. An agent can skip a sentence. It cannot skip a failed check. For a test, follow the `test-rules` skill. |
 | A skill in use was wrong or incomplete | That skill, at the sentence that misled |
 | A skill did not start | The `description` of that skill |
 | An existing skill covers this kind of work | That skill, or one of its `references/` files |
 | It is true for every task in this project, and "claude-md" is allowed | CLAUDE.md, one line |
+| The shape of the product code caused the mistake, and it came back | No edit. Suggest `/improve-codebase-architecture <area>` in the report, with the proof. Do not refactor product code here. |
 | Nothing fits, and the kind of work will come back | A new skill, with a name for the kind of work and not for today's task |
 
 If the best place is not allowed, use the next one that fits, and tell the user what the setup stopped.

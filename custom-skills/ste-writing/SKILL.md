@@ -50,8 +50,9 @@ After:
 
 ## Check before you finish
 
-- Count words in long sentences. Split anything over the limit.
-- Find "should", "-ing" verbs, passive verbs and stacked nouns.
+- With Node 18+, run `node <this folder>/check.mjs <file.md>`. It counts words and sentences, and finds "should" and similar words. Correct each error. A "look" line is a hint.
+- Without Node, count the words in long sentences yourself. Split each sentence over the limit.
+- Find "-ing" verbs, passive verbs and stacked nouns. The script cannot find all of them.
 - Check that each term has one meaning across the document.
 - Read each step: does it contain exactly one action?
 

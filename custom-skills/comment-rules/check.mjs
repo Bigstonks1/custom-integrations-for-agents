@@ -1,0 +1,80 @@
+// Finds the comments that break a rule that a script can see, in the lines that a change adds. Node 18+ and git.
+//
+//   node check.mjs [<base>]     compare the files with <base> (default: HEAD). Exit 1 if a rule is broken.
+//
+// It cannot judge if a comment only repeats the code. A reviewer must do that.
+import { spawnSync } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
+
+const SLASH = /\.(c|cc|cpp|cs|css|dart|go|h|hpp|java|js|jsx|kt|less|mjs|cjs|php|rs|scala|scss|svelte|swift|ts|tsx|mts|cts|vue)$/i
+const HASH = /(\.(bash|ex|exs|pl|ps1|py|r|rb|sh|tf|toml|ya?ml)|(^|\/)(Dockerfile|Makefile))$/i
+const DASH = /\.(lua|sql)$/i
+
+const HAS_OWNER = /#\d+|\b[A-Z][A-Z0-9]+-\d+\b|https?:\/\/|\b(TODO|FIXME|HACK|XXX)\s*\([^)]+\)/
+const RULES = [
+  [(t) => /\b(TODO|FIXME|HACK|XXX)\b/.test(t) && !HAS_OWNER.test(t), 'a TODO with no owner or ticket'],
+  [(t) => /\bfix(ed|es) (a|an|the|this) (\w+ )?(bug|issue|crash|error)\b|\bused to (be|have)\b|\bafter the (bug|outage|incident)\b|\bwas (changed|renamed|moved) (from|to|because)\b/i.test(t), 'history: put it in the commit message'],
+  [(t) => /@ts-(ignore|nocheck)\b|^type:\s*ignore|^noqa\b/.test(t), 'a check that is turned off: correct the code'],
+]
+const HINTS = [
+  [/\b(previously|no longer|workaround|temporary|for now)\b/i, 'history or a workaround?'],
+  [/^[=*#~_-]{4,}/, 'a banner?'],
+]
+const CODE = /^(const|let|var)\s+[\w{[].*=|^[\w.]+\([^)]*\);?$|[^\s];$|^(if|for|while)\s*\(.*\)\s*\{|^\}\s*(else\b.*)?$|^import\s.*\sfrom\s+['"]/
+
+function commentOf(line, path) {
+  if (SLASH.test(path)) {
+    const block = line.trim().match(/^(?:\/\*+|\*(?!\/))(?:\s+(.*?))?(?:\*\/)?$/)
+    if (block) return { text: (block[1] ?? '').trim(), doc: true }
+  }
+  const mark = SLASH.test(path) ? '//' : HASH.test(path) ? '#' : DASH.test(path) ? '--' : null
+  if (!mark || line.startsWith('#!')) return null
+  let quote = null
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i]
+    if (quote) {
+      if (c === '\\') i++
+      else if (c === quote) quote = null
+    } else if (line.startsWith(mark, i) && (i === 0 || /\s/.test(line[i - 1]))) {
+      return { text: line.slice(i + mark.length).replace(/^[/!#-]+(?=\s|$)/, '').trim(), doc: false }
+    } else if ('"\'`'.includes(c)) quote = c
+  }
+  return null
+}
+
+// Reads a "git diff -U0" text. Returns { errors, hints }: lists of { path, line, what, text }.
+export function commentProblems(diff) {
+  const errors = []
+  const hints = []
+  let path = ''
+  let line = 0
+  let left = 0
+  for (const row of diff.split(/\r?\n/)) {
+    const hunk = row.match(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/)
+    if (hunk) { line = Number(hunk[1]); left = Number(hunk[2] ?? 1); continue }
+    if (!left) {
+      const file = row.match(/^\+\+\+ "?b\/(.*?)"?\t?$/)
+      if (file) path = file[1]
+      continue
+    }
+    if (row[0] !== '+') continue
+    left -= 1
+    const comment = commentOf(row.slice(1), path)
+    const at = { path, line: line++, text: comment?.text.slice(0, 80) }
+    if (!comment?.text) continue
+    for (const [breaks, what] of RULES) if (breaks(comment.text)) errors.push({ ...at, what })
+    if (!comment.doc && CODE.test(comment.text)) errors.push({ ...at, what: 'code in a comment: delete it, git keeps it' })
+    for (const [pattern, what] of HINTS) if (pattern.test(comment.text)) hints.push({ ...at, what })
+  }
+  return { errors, hints }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const args = ['-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-color', '--src-prefix=a/', '--dst-prefix=b/', '-U0', process.argv[2] ?? 'HEAD']
+  const r = spawnSync('git', args, { encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024 })
+  if (r.status !== 0) { console.error(r.stderr || 'git did not start.'); process.exit(2) }
+  const { errors, hints } = commentProblems(r.stdout)
+  for (const e of errors) console.log(`${e.path}:${e.line}: ${e.what}: ${e.text}`)
+  for (const h of hints) console.log(`${h.path}:${h.line}: look: ${h.what} ${h.text}`)
+  if (errors.length) process.exitCode = 1
+}

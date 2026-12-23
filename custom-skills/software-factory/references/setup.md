@@ -27,7 +27,7 @@ Put a fact in each question, and give the reason in the recommended option. The 
 
 Recommend what fits this idea, not always "on". For a change with no screen and one clear design, recommend no ab-test. For work on payments or data that can be lost, recommend review, verify, and an approval before the end.
 
-## 3. Four screens
+## 3. Five screens
 
 Each screen is one `AskUserQuestion` call. Leave out a question only if an earlier answer makes it empty.
 
@@ -35,7 +35,7 @@ Each screen is one `AskUserQuestion` call. Leave out a question only if an earli
 
 | Question | Setting | Say in the options |
 |---|---|---|
-| Grilling: do I ask you about the open decisions first? | `grilling` | Name the open decisions. "No" means that you choose, and list the assumptions. |
+| Grilling: do I ask you about the open decisions first? | `grilling` | Name the open decisions. **Grilling** (`plain`): questions only / **Grilling with docs** (`docs`): I also write the terms to `GLOSSARY.md` and the hard decisions to ADRs / **No** (`off`): I choose, and list the assumptions. Recommend `docs` for a project that will grow, or that has a glossary. |
 | ab-test: do I compare versions of the open designs? | `abTest` | Name the screens or the models. |
 | Review: does a second agent review the code of each ticket? | `review` | "No" keeps the tests and the acceptance check. |
 | Verify and QA: do I drive the real app and try to break it? | `verify` | Name the `verify-<app>` skill, or say that there is none. |
@@ -71,6 +71,15 @@ If ab-test is on, always add `design` to `approvals`. Tell the user: "I also sto
 | Which files must a ticket not change without you? | `guard.protectedFiles` | The files that you found, by name. |
 | How far can the run go? | `limits` | 3 tries for each ticket, and 12 tickets |
 
+**Screen 5: text and diagrams**
+
+| Question | Setting | Options |
+|---|---|---|
+| What happens when a text breaks the writing rules? | `writing` | Stop the step until it is correct (`block`, recommended) / Continue, and list it in the report (`warn`) / No check (`off`) |
+| How do I draw the diagrams? | `diagrams` | The options of the `diagramming` skill (`text`, `mermaid`, `excalidraw`, `drawio`), or none (`off`) |
+
+Name what the rules cover: the spec, tickets, commit messages, code comments, Markdown and the pull request. Recommend `warn` if the project writes its docs in a language other than English. If the project has its own style for commits, the builders follow it, and the length of the title still counts.
+
 These are fixed, and no setting removes them. Tell the user: `.claude/`, `.factory/` and `.env` are protected. A deleted or skipped test stops a ticket. Nobody skips git hooks or forces a push. If the user names a command that must never run, put it in `guard.blockedCommands`.
 
 [`guard.md`](guard.md) says what the guard does and what it cannot do.
@@ -83,7 +92,7 @@ Write the settings to a temporary file, then run `F settings save <file>`:
 
 ```json
 {
-  "stages": { "grilling": true, "abTest": true, "review": true, "verify": true, "selfImprove": "propose" },
+  "stages": { "grilling": "docs", "abTest": true, "review": true, "verify": true, "selfImprove": "propose" },
   "approvals": ["plan", "design"], "end": "pull-request",
   "subagents": { "build": 2, "check": 1, "prototype": 3, "verify": 1 },
   "limits": { "triesPerTicket": 3, "maxTickets": 12 },
@@ -93,6 +102,7 @@ Write the settings to a temporary file, then run `F settings save <file>`:
     "blockedCommands": ["npm publish"],
     "newDependencies": "ask"
   },
+  "writing": "block", "diagrams": "text",
   "checks": ["npm test", "npm run lint"], "prepare": "npm ci"
 }
 ```

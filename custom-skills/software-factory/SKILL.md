@@ -20,6 +20,7 @@ The script holds these rules, so you do not have to count or remember:
 - The builder of a ticket cannot check it. A check is for one commit only.
 - The script runs the project checks itself, before and after each merge into the run branch. It undoes a merge that breaks them.
 - A run cannot end while a stage that is on has no result, or an approval is missing.
+- The text for people follows the writing rules: the spec, tickets, commits, comments, Markdown, report and pull request. The setting `writing` says if a break stops the step.
 - The report names each check that was off.
 
 If the guard hook is on, it also stops a tool call that leaves these limits. [`references/guard.md`](references/guard.md) says how. **Only the user changes a limit.** If one stops you, ask the user, or park the ticket and continue.
@@ -34,7 +35,7 @@ If the guard hook is on, it also stops a tool call that leaves these limits. [`r
 
 Read [`references/setup.md`](references/setup.md). It has the questions, and how to make them fit this project and idea.
 
-- **No saved settings:** find the facts, ask the four screens, then save: `F settings save <file.json>`.
+- **No saved settings:** find the facts, ask the five screens, then save: `F settings save <file.json>`.
 - **Saved settings:** run `F settings`. Show them, and ask: use them (recommended) / change some / ask everything again.
 
 `F settings` prints a confirm code. Use it only after the user said yes to exactly these settings.
@@ -51,8 +52,12 @@ This makes the branch `factory/<run>` and a worktree for it. The user's checkout
 
 ## 3. Decide
 
-1. **Grilling, if it is on:** follow `../grilling/SKILL.md` with the user. This is the last long talk before you work alone, so also ask about accounts, keys and services that the work needs.
-2. Write `.factory/runs/<run>/spec.md`: the goal, the decisions, what is out of scope, and how a person sees that it works. If grilling is off, write it from the idea and the code, and mark each choice that you made as an assumption. The report repeats them.
+1. **Grilling, if it is on.** The setting says which one:
+   - `plain`: follow `../grilling/SKILL.md` with the user.
+   - `docs`: follow `../grill-with-docs/SKILL.md`. Write the agreed terms and ADRs in the run worktree, and commit them there. The builders read them.
+
+   This is the last long talk before you work alone. Also ask about the accounts, keys and services that the work needs.
+2. Write `.factory/runs/<run>/spec.md`: the goal, the decisions, what is out of scope, and how a person sees that it works. If grilling is off, write it from the idea and the code. Mark each choice that you made as an assumption. The report repeats them.
 3. **ab-test, if it is on:** follow `../ab-test/SKILL.md` for each design question that is still open. A saved pick from an earlier ab-test closes its question. Put each pick in `spec.md`. If nothing is open, record `skipped`.
 
 ```
@@ -62,11 +67,13 @@ F stage abTest --result pass --evidence "<question: pick and reason>"
 
 **The user always picks the design.** Stop at the scores and wait. Before you record `pass`, run `F approve design --answer "<words>"`.
 
-4. **Hidden scenarios, if verify is on:** write `.factory/runs/<run>/hidden/scenarios.md` from the spec, as [`references/briefs.md`](references/briefs.md) says. Show them to the user if the user is there. A builder that knows the test can build for the test, so do not show them to a builder or a checker, and do not name their path.
+4. **Hidden scenarios, if verify is on:** write `.factory/runs/<run>/hidden/scenarios.md` from the spec, as [`references/briefs.md`](references/briefs.md) says. Show them to the user if the user is there. A builder that knows the test can build for the test. So do not show them to a builder or a checker. Do not name their path.
 
 ## 4. Plan
 
-Split the spec into tickets. Write `.factory/runs/<run>/tickets/<id>.md` for each one, as [`references/briefs.md`](references/briefs.md) says. Then write `plan.json`, and run `F plan <file>`:
+First design what the tickets share. Follow `../module-design/SKILL.md` for each module that two or more tickets use. Write its name, its interface and its owner ticket in `spec.md`, under "Shared modules". Without this, two builders at the same time make two interfaces for one thing.
+
+Then split the spec into tickets. Write `.factory/runs/<run>/tickets/<id>.md` for each one, as [`references/briefs.md`](references/briefs.md) says. Then write `plan.json`, and run `F plan <file>`:
 
 ```json
 [{ "id": "01-notes-list", "title": "A user sees the saved notes", "blockedBy": [] },
@@ -79,6 +86,8 @@ Split the spec into tickets. Write `.factory/runs/<run>/tickets/<id>.md` for eac
 
 If a ticket needs a protected file or a new package, say so when you show the plan. After a yes: `F allow <id> <file> --answer "<words>"`.
 
+`F plan` prints a map of the tickets: what blocks what, and what runs at the same time. Show it to the user. If `diagrams` is `excalidraw` or `drawio`, draw that map as the `diagramming` skill says.
+
 If the plan needs approval, show the tickets, and then run `F approve plan --answer "<words>"`. You can add tickets later with the same command. New ones need a new approval.
 
 ## 5. Build
@@ -86,7 +95,7 @@ If the plan needs approval, show the tickets, and then run `F approve plan --ans
 Repeat until `F ready` names no ticket and nobody builds:
 
 1. **Take.** For each ready ticket: `F take <id> --builder <name>`. It prints the worktree, the branch and the last failure. Start a subagent with the builder brief from `references/briefs.md`. Start all free places at the same time. Do not use `isolation: "worktree"`: that worktree starts from the default branch, not from the run branch.
-2. **Lock.** When the builder reports: `F built <id>`. If it could not finish: `F fail <id> --reason "<why>"`.
+2. **Lock.** When the builder reports: `F built <id>`. If the writing rules refuse a text, send the list back to the same builder. If it could not finish: `F fail <id> --reason "<why>"`.
 3. **Test.** `F test <id>`. Run it in the background if the checks are slow.
 4. **Check.** Give a different agent the checker brief. Then record what it found:
    ```
@@ -104,7 +113,7 @@ If the user must do something for one ticket (a key, an account, a decision that
 
 Do the stages that are on, in this order. Record each one with `F stage <name> --result pass|fail|skipped --evidence "<text>"`.
 
-1. **review:** an agent that built nothing reads the full diff of the run branch against the base. It looks for what a ticket review cannot see: duplicate code, two ways to do one thing, and gaps against `spec.md`. If the run has only one ticket, its checker read the same diff: record `skipped` with that reason.
+1. **review:** an agent that built nothing reads the full diff of the run branch against the base. It looks for what a ticket review cannot see: duplicate code, two ways to do one thing, and gaps against `spec.md`. It also looks at the architecture, as the final review brief says. An architecture note is a suggestion for `summary.md`. **It never becomes a ticket in this run**, because the user picks the refactors. If the run has only one ticket, its checker read the same diff. Give that checker part 2 of the brief too, and record `skipped` with that reason.
 2. **verify:** put all evidence in `.factory/runs/<run>/evidence/`.
    - **With a `verify-<app>` skill:** drive the real app from the run worktree with it, then follow `../qa/SKILL.md` with the target `diff`. Record with `--method skill`.
    - **With none:** start the app as its README says, and use it as a user does, with a browser or the command line. For each changed feature, try the main path, wrong input, and one feature next to it. Prove each bug two times. Record with `--method hand`. The report says that this proof is weaker.
@@ -115,16 +124,21 @@ A problem becomes a new ticket: `F plan <file>`, then step 5. Do the stage again
 
 ## 7. Report and deliver
 
-1. Write `.factory/runs/<run>/summary.md`, in STE and at most one page: what a user can do now, how to try it, the choices that you made alone, the risks, and what the user must do next. Do not hide a parked ticket or a failed stage.
-2. `F report` adds the tickets, the tries, the stages, the approvals and the list of what was off.
-3. If the user approves the end, show the report, and then run `F approve finish --answer "<words>"`.
-4. `F gate`. If it refuses, do what it says.
-5. Deliver, as far as the user picked and no further:
+1. Write `.factory/runs/<run>/summary.md`, in STE and at most one page: what a user can do now, how to try it, and what the user must do next. Add the risks, and the choices that you made alone. Do not hide a parked ticket or a failed stage.
+   Give each architecture suggestion one line there: the modules, the problem, and what to do. Name `/improve-codebase-architecture` as the way to continue.
+2. If `diagrams` is not `off`, write `.factory/runs/<run>/map.md`: a diagram of what was built, from the code and not from the plan. Follow the `diagramming` skill, with the method in `diagrams`. If grilling made a final map, name each difference. For a file method, put a link to the file.
+3. `F report` adds the tickets, the tries, the stages, the approvals and the list of what was off.
+4. If the run ends beyond a local branch and there is a remote, write `.factory/runs/<run>/pr.md`. Line 1 is `# <title>`. The rest is the text:
+   - **The project has a pull request template:** use its sections.
+   - **It has none:** "What changed", "Why", "How to try it", "Proof" and "Risks". Take them from the report, and keep it short. Name each ticket that is not done.
+5. If the user approves the end, show the report, and then run `F approve finish --answer "<words>"`.
+6. `F gate`. If it refuses, do what it says.
+7. Deliver, as far as the user picked and no further:
    - **branch:** nothing more. Do not push.
-   - **pull-request:** push the run branch, and open the pull request with the report as its text.
+   - **pull-request:** push the run branch, and open the pull request with the title and text of `pr.md`. `F finish` compares them, if `gh` can read the pull request.
    - **merged:** if there is a remote, open a pull request, wait for its checks, and merge it. Do not bypass a protection rule or a required review. If there is no remote, merge into the base in the user's checkout. If that checkout has changes, stop and ask.
-6. `F finish --result <branch, link or commit>`. It removes the run worktree, and keeps the branch.
-7. Tell the user the result, the path of `report.md`, what was off, and what is parked.
+8. `F finish --result <branch, link or commit>`. It removes the run worktree, and keeps the branch.
+9. Tell the user the result, the path of `report.md`, what was off, and what is parked.
 
 ## When to stop and ask
 
@@ -133,6 +147,8 @@ After the setup, stop only for:
 - An approval that the user picked, and the pick of a design.
 - A blocker that stops all the tickets that are left. One blocked ticket is parked.
 - A step that cannot be undone, and that the setup did not name: delete data, change production, send a message to a person, pay, publish a package, force-push, or make a secret public.
+
+The factory writes no comment on a pull request alone. If the user asks for an answer to a review, write it in STE, check it with `../ste-writing/check.mjs`, and show it before you post it.
 
 Do not stop to give progress or to ask "Do I continue?". For a decision that can be undone, choose, and write it in `summary.md`.
 
