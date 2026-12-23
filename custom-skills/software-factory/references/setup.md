@@ -14,6 +14,7 @@ Do not ask for these. Find them, and use them in the questions:
 - `node <self-improve folder>/improve.mjs setup`: is there a setup?
 - The permission mode. If Claude Code asks for each command, the run stops at each question. Tell the user this before the run, and let them choose the mode. Do not change it yourself.
 - Saved ab-test results in `docs/ab-tests/*.md` and `.factory/runs/*/ab-test/*.md`. A pick for a question of this idea is a decision: put it in the plan, and do not ask or test that question again.
+- Earlier picks of the user in `.factory/taste.md`. They say what the user likes.
 - The crafts that decide if the result is good (charts, interface, text, music), the installed skills that cover them, and the briefs in `docs/craft/`.
 - The files that a ticket must not change without the user: CI, the config of the linter, types and tests, deploy files, secrets. These go in `guard.protectedFiles`.
 - Another hook on `PreToolUse` in the project. The guard works next to it.
@@ -63,9 +64,9 @@ If ab-test is on, always add `design` to `approvals`. Tell the user: "I also sto
 | How many for the prototypes? (only with ab-test) | `subagents.prototype` | 1 for each version |
 | How many for verify and QA? (only with verify) | `subagents.verify` | The number of app instances that can run side by side. 0 if only one can run. |
 
-| Do I build some tickets a second time, without the craft rules, to see if the rules help? (only with research) | `controlBuilds`, `subagents.control` | No (`false`). If yes, 1 at the same time. Each one costs a second build and a judge. |
+| Do I build some tickets a second time, without the craft rules, to see if the rules help? (only with research) | `controlBuilds`, `subagents.control` | No (`false`). If yes, 1 at the same time. You pick between the two results, and nobody tells you which is which. Your reasons guide the next builders. Each one costs a second build, and its ticket waits for you. |
 
-0 means that the main session does the work. Control builds need 1 or more. Builders and checkers cannot both be 0.
+0 means that the main session does the work. Control builds need 1 or more. Recommend none if the user cannot be there to pick. Builders and checkers cannot both be 0.
 
 **Screen 4: limits**
 
@@ -74,7 +75,7 @@ If ab-test is on, always add `design` to `approvals`. Tell the user: "I also sto
 | Do I add a guard hook for the time of the run? It stops an agent that leaves its ticket. | `guard.hook` | Yes. Name the file: `.claude/settings.local.json`. "No" keeps only the check of each ticket before its merge. |
 | A ticket needs a new package. What do I do? | `guard.newDependencies` | `ask`: I ask you, and park the ticket if you are away / `allow` / `block` |
 | Which files must a ticket not change without you? | `guard.protectedFiles` | The files that you found, by name. |
-| How far can the run go? | `limits` | 3 tries for each ticket, 12 tickets, and a total number of subagents (`maxAgents`). For the total, take 3 for each expected ticket. Add the researchers, prototypes and testers, and 2 for each control build. Give the number for this idea. |
+| How far can the run go? | `limits` | 3 tries for each ticket, 12 tickets, and a total number of subagents (`maxAgents`). For the total, take 3 for each expected ticket. Add the researchers, prototypes and testers, and 1 for each control build. Give the number for this idea. |
 
 **Screen 5: text, workarounds and diagrams**
 

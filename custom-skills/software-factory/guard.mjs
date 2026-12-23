@@ -105,7 +105,7 @@ function fileRule({ input, root, run, bind, improveDirs }, path) {
     const control = tree.endsWith('--2')
     const ticket = run.tickets.find((t) => t.id === tree.replace(/--2$/, '') && (!control || t.control?.builder))
     if (!ticket) return deny(`${tree} is not the worktree of a ticket.${report}`)
-    if (control ? ticket.control.winner : ticket.state !== 'building') return deny(`Ticket ${tree} is "${ticket.state}", so nobody changes its files now. A checker only reads.${report}`)
+    if (control ? ticket.control.commit || ticket.control.winner : ticket.state !== 'building') return deny(`Ticket ${tree} is "${ticket.state}", so nobody changes its files now. A checker only reads.${report}`)
     if (!sub && settings.subagents.build > 0) return deny('Builders write the code in this run. Send the change to the builder of the ticket, because you must not check your own code.')
     if (isProtected(settings, file) && !(ticket.allowed ?? []).some((g) => globMatch(g, file))) return deny(`${file} is a protected file.${sub ? report : ` Ask the user, then run: allow ${tree} "${file}" --answer <words>`}`)
     const own = sub ? bind(input.agent_id, tree) : tree

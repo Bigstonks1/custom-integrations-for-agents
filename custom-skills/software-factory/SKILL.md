@@ -20,6 +20,7 @@ The script holds these rules, so you do not have to count or remember:
 - A fix needs a proven cause: a cause note, a test that fails on the old code, and a different agent that checks the cause. A workaround stops until the user allows it.
 - With craft research on, each ticket names the craft rules that it must meet, and a different agent checks each one.
 - Each subagent needs a place. The settings limit the places of each kind, and the total for the run.
+- If a ticket has two builds, the user judges them, and no agent does. The user does not know which build is which.
 - The builder of a ticket cannot check it. A check is for one commit only.
 - The script runs the project checks itself, before and after each merge into the run branch. It undoes a merge that breaks them.
 - A run cannot end while a stage that is on has no result, or an approval is missing.
@@ -50,7 +51,7 @@ Read [`references/setup.md`](references/setup.md). It has the questions, and how
 Open a place before you start a subagent. Put its name in the description of the subagent:
 
 - A builder: `F take` opens it.
-- All others: `F agent check|research|prototype|verify|other <name>`. When it returns: `F agent done <name>`. `F check` and `F compare` do this for you. A final reviewer and a judge are `check`. An agent that searches the code or replays a lesson is `other`.
+- All others: `F agent check|research|prototype|verify|other <name>`. When it returns: `F agent done <name>`. `F check` does this for you. A final reviewer is `check`. An agent that searches the code or replays a lesson is `other`.
 
 To continue a subagent that ran already, open its place again with the same name, and send it a message. It does not count as a new one. A new subagent always gets a new name. If the total is used up, ask the user, or finish with what is done.
 
@@ -100,7 +101,7 @@ Then split the spec into tickets. Write `.factory/runs/<run>/tickets/<id>.md` fo
 - A ticket is blocked only by a ticket that it cannot work without. Two tickets that change the same files also need an order. A feature whose criteria use behaviour that a `fix` corrects waits for that fix.
 - `kind` is `fix` for a ticket that corrects wrong behaviour, and `feature` for all others. Each bug that a stage finds later is a `fix`.
 - With craft briefs, each ticket file has a line "**Craft rules:**" with the ids that it must meet, or "none:" and the reason. `F plan` lists each rule that no ticket uses.
-- If `controlBuilds` is on, put `"control": true` on the tickets that the user wants to compare. Recommend 1 or 2 tickets where people see, hear or read the result. Each one costs a second build and a judge.
+- If `controlBuilds` is on, put `"control": true` on the tickets that the user wants to compare. Recommend 1 or 2 tickets where people see, hear or read the result. Each one costs a second build, and the ticket waits for the pick of the user.
 - In a new project, ticket 01 makes the app start and the checks pass.
 
 If a ticket needs a protected file or a new package, say so when you show the plan. After a yes: `F allow <id> <file> --answer "<words>"`.
@@ -128,7 +129,11 @@ Repeat until `F ready` names no ticket and nobody builds:
 
    `review` (the code is good) runs if review is on. Open the changed files yourself for a sample of the claims.
 
-   **Compare.** For a ticket with a control build, give a new checker the judge brief, and then run `F compare`. If the control build is better, the user picks. After "use the control build": `F use-control <id> --answer "<words>"`, and then 2 again. If nobody can answer, keep the build with the rules.
+   **User pick.** Do this for a ticket with a control build, after its checks pass. `F compare <id>` names the two results A and B. Show them as "User pick" in `references/briefs.md` says, and give no opinion. Then record it: `F pick <id> A|B|tie|change --answer "<words>" --evidence "<what differs>"`.
+
+   **Only the user judges taste.** If the user is away, the ticket waits, and the others continue. After a pick of the control build, or `change`, do 2 again.
+
+   `.factory/taste.md` keeps each pick and its reason. `F take` gives its path to the next builders, also in later runs.
 5. **Merge.** `F merge <id>`. After a conflict, the builder merges the run branch into its branch, and the ticket goes back to 2.
 
 A failed ticket gets a builder with the reason. If the check named a small fault, continue the same builder: `F take` with its name, then a message. If the approach was wrong, start a new one.
@@ -174,7 +179,7 @@ Do the stage again after it. Do at most 3 rounds. Then record `fail` with what i
 
 After the setup, stop only for:
 
-- An approval that the user picked, and the pick of a design.
+- An approval that the user picked, the pick of a design, and the pick between two builds.
 - A blocker that stops all the tickets that are left. One blocked ticket is parked.
 - A step that cannot be undone, and that the setup did not name: delete data, change production, send a message to a person, pay, publish a package, force-push, or make a secret public.
 

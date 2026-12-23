@@ -79,32 +79,43 @@ test('the hook starts one subagent for each open place', (t) => {
   assert.equal(call('Agent', { description: 'open a page', subagent_type: 'web-fetch' }, 'sub1'), '')
 })
 
-test('a control build has no craft rules, and the ticket waits for the comparison', (t) => {
+const PICK = ['--answer', 'the ending is calm', '--evidence', 'One ends on a low note.']
+
+// Makes the control build and the comparison. Returns its text, and the name of the control build.
+function shown(p) {
+  p.ok('control', 'a', '--builder', 'cole')
+  commitIn(p, 'a--2', 'other.txt')
+  const text = p.ok('compare', 'a')
+  const control = text.match(/^([AB]): .*a--2$/m)[1]
+  return { text, control, brief: control === 'A' ? 'B' : 'A' }
+}
+
+test('a control build has no craft rules, and the ticket waits for the pick of the user', (t) => {
   const p = compared(t)
   p.no(/still needs: compare/, 'merge', 'a')
   p.no(/knows its craft rules/, 'control', 'a', '--builder', 'bob')
   assert.doesNotMatch(p.ok('control', 'a', '--builder', 'cole').match(/Worktree:[^]*Ticket: .*/)[0], /control/i)
   assert.doesNotMatch(readFileSync(p.files('tickets', 'a--2.md'), 'utf8'), /Craft|look-1/)
-  p.ok('agent', 'check', 'judy')
-  const compare = (by, winner) => ['compare', 'a', '--by', by, '--winner', winner, '--evidence', 'B is clearer']
-  p.no(/has no commit/, ...compare('judy', 'control'))
+  p.no(/has no commit/, 'compare', 'a')
+  p.no(/has not seen/, 'pick', 'a', 'A', ...PICK)
   commitIn(p, 'a--2', 'other.txt')
-  p.no(/built one of the two/, ...compare('cole', 'control'))
-  p.no(/No checker has the name "zed"/, ...compare('zed', 'control'))
-  assert.match(p.ok(...compare('judy', 'control')), /ask which one to use/)
+  const text = p.ok('compare', 'a')
+  assert.equal(p.ok('compare', 'a'), text, 'the names stay the same')
+  p.no(/the user picks/, 'compare', 'a', '--none', 'the user is away')
+  p.no(/still needs: compare/, 'merge', 'a')
+  p.no(/Use: pick/, 'pick', 'a', 'control', ...PICK)
+  p.no(/--answer/, 'pick', 'a', 'A', '--evidence', 'x')
+  const brief = text.match(/^([AB]): .*[\\/]a$/m)[1]
+  assert.match(p.ok('pick', 'a', brief, ...PICK), new RegExp(`and ${brief} with them`))
   assert.equal(existsSync(p.tree('a--2')), false)
   p.ok('merge', 'a')
   p.summary()
-  assert.match(readFileSync(p.files('report.md'), 'utf8'), /## Control builds[^]*without craft rules is better[^]*factory\/r1-a--2[^]*## Subagents[^]*4 of at most 50/)
+  assert.match(readFileSync(p.files('report.md'), 'utf8'), /## Control builds[^]*you picked the build with craft rules[^]*"the ending is calm"[^]*factory\/r1-a--2[^]*## Subagents[^]*3 of at most 50/)
 })
 
-test('the user can continue with the control build, which needs all its checks', (t) => {
+test('the pick of the control build replaces the first build, and needs all its checks', (t) => {
   const p = compared(t)
-  p.ok('control', 'a', '--builder', 'cole')
-  commitIn(p, 'a--2', 'other.txt')
-  p.ok('agent', 'check', 'judy')
-  p.ok('compare', 'a', '--by', 'judy', '--winner', 'control', '--evidence', 'B is clearer')
-  p.ok('use-control', 'a', '--answer', 'B')
+  p.ok('pick', 'a', shown(p).control, ...PICK)
   p.no(/not "built"/, 'merge', 'a')
   p.ok('built', 'a')
   p.ok('test', 'a')
@@ -113,6 +124,43 @@ test('the user can continue with the control build, which needs all its checks',
   p.ok('merge', 'a')
   assert.ok(existsSync(join(p.tree('run'), 'other.txt')) && !existsSync(join(p.tree('run'), 'a.txt')))
   assert.ok(p.git(p.dir, 'branch', '--list', 'factory/r1-a--brief'))
+})
+
+test('a pick waits while other tickets continue, and the next builder reads its reason', (t) => {
+  const p = compared(t)
+  writeFileSync(p.files('tickets', 'b.md'), '# b\n\n**Craft rules:** look-2\n\n- [ ] It works.\n')
+  p.ok('plan', p.json('plan.json', [{ id: 'b', title: 'A list', kind: 'feature', blockedBy: [] }]))
+  const { control } = shown(p)
+  assert.match(p.ok('status'), /Next: Show the user A and B of a\.[^]*Start: b/)
+  p.ok('pick', 'a', control, ...PICK)
+  p.ok('built', 'a')
+  assert.match(p.ok('take', 'b', '--builder', 'ben'), /What the user picked before, and why: .*taste\.md/)
+  assert.match(readFileSync(join(p.dir, '.factory', 'taste.md'), 'utf8'), /A chart[^]*"the ending is calm"[^]*One ends on a low note/)
+})
+
+test('a user who wants a change sees the new result again, and it costs no try', (t) => {
+  const p = compared(t)
+  shown(p)
+  assert.match(p.ok('pick', 'a', 'change', '--answer', 'B with the ending of A', '--evidence', 'The endings differ.'), /goes back to bob/)
+  commitIn(p, 'a', 'mixed.txt')
+  p.ok('built', 'a')
+  p.no(/still needs: tests, accept, craft/, 'compare', 'a')
+  p.ok('test', 'a')
+  p.ok('check', 'a', '--by', 'carol', '--kind', 'accept,craft', '--pass', '--evidence', 'look-1: seen')
+  p.no(/has not seen/, 'pick', 'a', 'A', ...PICK)
+  p.ok('compare', 'a')
+  p.ok('pick', 'a', 'tie', ...PICK)
+  assert.match(p.ok('status'), /failed tries 0/)
+  p.ok('merge', 'a')
+})
+
+test('a control build that did not finish leaves nothing to pick', (t) => {
+  const p = compared(t)
+  p.ok('control', 'a', '--builder', 'cole')
+  p.ok('compare', 'a', '--none', 'cole could not finish')
+  p.ok('merge', 'a')
+  p.summary()
+  assert.match(readFileSync(p.files('report.md'), 'utf8'), /you did not compare the builds[^]*cole could not finish/)
 })
 
 test('a control build needs craft research and the setting', (t) => {

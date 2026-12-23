@@ -14,6 +14,8 @@ A **craft** is a skill outside the code that decides if the result is good: how 
 
 A second brief had fewer rules and good examples, and the judge still preferred the other melody by a small margin. That builder measured only what the rules named. Each note had the same loudness, and nobody saw it.
 
+Then the user heard the melodies, and picked the one that the judges had put last. An agent cannot judge taste. The user does.
+
 So keep the rules few, show good examples, and make the builder look at the whole result.
 
 ## 1. Name the crafts

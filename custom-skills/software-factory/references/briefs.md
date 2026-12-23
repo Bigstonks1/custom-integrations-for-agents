@@ -44,6 +44,7 @@ Read first: <spec.md> (use the interfaces under "Shared modules", and do not cha
    Write the look note in <path that F take printed>, as craft-research/references/brief.md says. Put its pictures in the same folder.
    Check it: node <skills folder>/craft-research/check.mjs --look <note>.
    If a rule goes against the ticket or spec.md, the ticket wins. Say so when you return.
+<If F take printed a file with earlier picks:> Read <path>. It says what the user likes, in their own words. Follow it where it fits this ticket. The ticket wins.
 Prepare: <command>. Checks that must pass: <commands>.
 Follow the rules in <skills folder>/design-pattern-tan-pocock/SKILL.md, steps 2 to 6. Do not ask its questions: nobody can answer.
 <Second or third try: the last try failed because <reason>. Read the work in the worktree first. Keep what is good.>
@@ -94,19 +95,21 @@ Taste is a note, not a failure.
 Return: accept pass or fail, with one line for each criterion / cause pass or fail, with what you ran / craft pass or fail, with one line for each id / review pass or fail / for each problem: file, what happens, how to see it / notes.
 ```
 
-## Judge brief
+## User pick
 
-For a ticket with a control build. Copy the two results to one folder with the names A and B, in a random order. Give screenshots, sounds or text, and not the branch names. Make the pictures the same way for both, as "How to look at it" in the brief says. Make sounds equally loud. Do not say how they were made.
+For a ticket with a control build. The user is the judge. Taste and intent are theirs, and an agent cannot hear a sound or feel a movement.
 
-```
-Compare two results of one task. Read only: <folder>. Do not search for how they were made, and do not guess it.
-Their job: <the goal of the ticket, for its user>.
-First write 3 to 5 criteria of your own. Score A and B on each one, from 1 to 5, with what you observed.
-Then name the better one and the size of the difference: none, small, clear or large. A tie is a correct answer.
-Name the strongest point of the other one, and the worst fault of each one.
-```
+1. **Prepare.** Put the two results in the folder that `F compare` printed, with the names A and B. Open both, and see that they work. Make both the same way: the same screen size, the same data, equally loud sounds. Let the user use the real thing: a page to open, a sound to play, a text to read. A picture of a sound is not enough.
+2. **Show.** Say in one sentence what the user wanted, from "Why" in the ticket. Give the two files. Do not say how they were made, which one you prefer, or what a checker said about them.
+3. **Ask** in one picker call, as the `asking-the-user` skill says, but mark no option as recommended:
+   - "Which one is closer to what you wanted?" A / B / No clear difference / Neither, or a mix.
+   - "What decided it?" (more than one answer) Give 2 to 4 facts that differ, such as "the slower ending". Do not say which one has the fact. The user can write their own reason.
+4. **Record** with `F pick`. The answer has the words of the user. The evidence says what differs, as facts: "A ends on a long low note, B stops on a high one". Do not write a reason that the user did not give.
+5. **Compare the pick with the spec.** If the reason goes against `spec.md`, such as a loud result for a "calm" goal, show the user both sentences. Ask which one is right now, and correct the spec or the open tickets.
 
-One comparison is one sample. Do not write in the report that it proves a rule.
+For "neither" or a mix, send the words of the user to the builder, and show the new result against the same other one.
+
+One pick shows what this user wants here. Do not write in the report that it proves a rule.
 
 ## Final review brief
 

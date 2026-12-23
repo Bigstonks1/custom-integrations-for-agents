@@ -19,9 +19,10 @@
 //                                             open a place for one subagent, before you start it
 //   agent done <name>                         the subagent returned: its place is free
 //   control <ticket> --builder <name>         build the ticket a second time, without its craft rules
-//   compare <ticket> --by <name> --winner brief|control|tie|none --evidence <text>
-//   use-control <ticket> --answer <the user's words>
-//                                             continue with the control build
+//   compare <ticket>  |  compare <ticket> --none <reason>
+//                                             give the two builds the names A and B, in a random order, for the user
+//   pick <ticket> A|B|tie|change --answer <the user's words> --evidence <what differs>
+//                                             the user judges the two builds, and the next builders read why
 //   ready                                     tickets that can start now
 //   take <ticket> --builder <name>            make the worktree and branch for one try
 //   built <ticket>                            the builder committed: lock that commit for the checks
@@ -38,8 +39,8 @@
 //
 // Run it in the project, not in a ticket worktree. An error says what to do next.
 import { spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createHash, randomInt } from 'node:crypto'
+import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -59,7 +60,7 @@ const IMPROVE_MODES = ['off', 'propose', 'ask', 'edit']
 const APPROVALS = ['plan', 'design', 'finish']
 const KINDS = ['feature', 'fix']
 const AGENT_KINDS = ['check', 'research', 'prototype', 'verify', 'other']
-const WINNERS = ['brief', 'control', 'tie', 'none']
+const PICKS = ['A', 'B', 'tie', 'change']
 const MAX_AGENTS = 200
 const ENDS = ['branch', 'pull-request', 'merged']
 const NAME = /^[a-z0-9][a-z0-9-]{0,40}$/
@@ -150,6 +151,8 @@ function stuckTickets(tickets) {
 // A bug, and each new try after a failure, needs a proven cause before its fix counts.
 const needsCause = (t) => t.kind === 'fix' || t.failures.length > 0
 const missingChecks = (run, t) => ['tests', 'accept', ...(needsCause(t) ? ['cause'] : []), ...(t.craft?.length ? ['craft'] : []), ...(run.settings.stages.review ? ['review'] : []), ...(t.control ? ['compare'] : [])].filter((k) => (k === 'compare' ? !t.control.winner : !t.checks[k]))
+// The user sees two exact commits. A new commit needs a new comparison.
+const waitsForPick = (t) => t.state === 'built' && Boolean(t.control?.shown) && t.control.shown.commit === t.commit && !t.control.winner
 const needsPlanApproval = (run, t) => run.settings.approvals.includes('plan') && !(run.approvals.plan?.tickets ?? []).includes(t.id)
 
 // ---------- places for subagents ----------
@@ -206,12 +209,16 @@ function nextStep(run) {
   const open = tickets.filter((t) => ['todo', 'building', 'built'].includes(t.state))
   const waiting = open.filter((t) => needsPlanApproval(run, t))
   if (waiting.length) return `Show the user the plan (${list(waiting)}), then: approve plan --answer <words>`
-  const built = tickets.filter((t) => t.state === 'built')
-  if (built.length) return built.map((t) => (missingChecks(run, t).length ? `${t.id}: still needs ${missingChecks(run, t).join(', ')}` : `merge ${t.id}`)).join('; ')
+  // The pick waits for the user, so the other tickets continue.
+  const picks = tickets.filter(waitsForPick)
+  const ask = picks.length ? `Show the user A and B of ${list(picks)}. After their answer: pick <ticket> ${PICKS.join('|')} --answer <words> --evidence <what differs>. ` : ''
+  const built = tickets.filter((t) => t.state === 'built' && !picks.includes(t))
+  if (built.length) return ask + built.map((t) => (missingChecks(run, t).length ? `${t.id}: still needs ${missingChecks(run, t).join(', ')}` : `merge ${t.id}`)).join('; ')
   const ready = readyTickets(tickets)
   const building = tickets.filter((t) => t.state === 'building')
-  if (ready.length && building.length < Math.max(1, settings.subagents.build)) return `Start: ${list(ready)}`
-  if (building.length) return `Wait for the builders of: ${list(building)}. If this session did not start them: release <ticket> --reason "the session stopped"`
+  if (ready.length && building.length < Math.max(1, settings.subagents.build)) return `${ask}Start: ${list(ready)}`
+  if (building.length) return `${ask}Wait for the builders of: ${list(building)}. If this session did not start them: release <ticket> --reason "the session stopped"`
+  if (ask) return ask.trim()
   const stages_ = openStages(run)
   if (stages_.length) return `Do these stages, in this order: ${stages_.join(', ')}`
   return `Write summary.md${settings.diagrams === 'off' ? '' : ' and map.md'}, then: report, ${settings.end === 'branch' ? '' : 'pr.md, '}gate, deliver, finish`
@@ -335,6 +342,16 @@ function runCommands(cwd, commands, logFile) {
 }
 // The builder of a control build sees this name, so the name does not say what it is.
 const controlName = (t) => `${t.id}--2`
+// The picks of the user in all runs of this project. Each builder reads them.
+const tasteFile = () => at('taste.md')
+const tasteLine = () => (existsSync(tasteFile()) ? [`What the user picked before, and why: ${tasteFile()}`] : [])
+const oneLine = (text) => text.replace(/\s*\n\s*/g, ' ')
+
+function saveTaste(run, t, picked, answer, evidence) {
+  if (!existsSync(tasteFile())) writeFileSync(tasteFile(), '# What the user picked\n\nEach entry is a choice between two versions that the user saw without labels. The words in quotes are theirs.\n')
+  appendFileSync(tasteFile(), `\n## ${now().slice(0, 10)}: ${t.title}\n\n- **Result:** ${picked}\n- **The user said:** "${oneLine(answer)}"\n- **What differs:** ${oneLine(evidence)}\n`)
+}
+
 const projectChecks = (run) => [...(run.settings.prepare ? [run.settings.prepare] : []), ...run.settings.checks]
 
 function addTree(run, name, branch, from) {
@@ -616,7 +633,7 @@ function reportText(run) {
       return `- **${r.id}**: ${r.rule} ${users.length ? users.join(', ') : '**No ticket used it.**'}`
     }), ''] : []),
     ...(tickets.some((t) => t.look) ? ['## What the builders saw in their results', '', ...tickets.filter((t) => t.look).map((t) => `- **${t.id}**: weakest: ${t.look.weakest.replace(/\s*\n\s*/g, ' ')} Changed: ${t.look.changed.replace(/\s*\n\s*/g, ' ')}`), ''] : []),
-    ...(tickets.some((t) => t.control) ? ['## Control builds', '', ...tickets.filter((t) => t.control).map((t) => `- **${t.id}**: ${{ brief: 'the build with craft rules is better', control: '**the build without craft rules is better**', tie: 'a tie', none: 'not compared' }[t.control.winner] ?? 'not compared'}. ${t.control.evidence ?? ''}${t.control.commit ? ` Branch \`${run.branch}-${controlName(t)}\`.` : ''}${t.control.used ? ` You chose the control build: "${t.control.used}"` : ''}`), ''] : []),
+    ...(tickets.some((t) => t.control) ? ['## Control builds', '', ...tickets.filter((t) => t.control).map((t) => `- **${t.id}**: ${{ brief: 'you picked the build with craft rules', control: '**you picked the build without craft rules**', tie: 'you saw no clear difference, so the build with craft rules stays' }[t.control.winner] ?? '**you did not compare the builds**'}. ${(t.control.picks ?? []).map((x) => `You said: "${oneLine(x.answer)}" `).join('')}${t.control.evidence ?? ''}${t.control.commit ? ` Branch \`${run.branch}-${controlName(t)}\`.` : ''}`), ''] : []),
     ...(failures.length ? ['## Failed tries', '', ...failures, ''] : []),
     '## Stages', '', ...(Object.keys(stages).length ? Object.entries(stages).map(([k, s]) => `- ${SWITCHES[k]}: **${s.result}**${s.method === 'hand' ? ', **by hand**: there was no `verify-<app>` skill, so this proof is weaker' : ''}. ${s.evidence}`) : ['- None recorded.']), '',
     '## Subagents', '', `- ${(run.agents ?? []).length} of at most ${settings.limits.maxAgents}: ${['build', 'control', ...AGENT_KINDS].map((k) => [k, (run.agents ?? []).filter((a) => a.kind === k).length]).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}.`, '',
@@ -812,52 +829,71 @@ const commands = {
       const file = runDir(run, 'tickets', `${controlName(t)}.md`)
       writeFileSync(file, readFileSync(runDir(run, 'tickets', `${id}.md`), 'utf8').replace(/^\*\*Craft rules:\*\*.*\r?\n/m, ''))
       Object.assign(t.control, { builder, base })
-      return [`Control build of ${id}, builder ${builder}.`, `Worktree: ${tree}`, `Branch: ${branch}`, `Ticket: ${file}`, 'Give it the normal builder brief, without the craft rules and the look note. Do not say that it is a control build.', `Put "${builder}" in the description of the subagent.`].join('\n')
+      return [`Control build of ${id}, builder ${builder}.`, `Worktree: ${tree}`, `Branch: ${branch}`, `Ticket: ${file}`, ...tasteLine(), 'Give it the normal builder brief, without the craft rules and the look note. Do not say that it is a control build.', `Put "${builder}" in the description of the subagent.`].join('\n')
     })
   },
 
   compare([id], o) {
-    const by = requireText(o.by, '--by <name of the judge>')
-    const evidence = requireText(o.evidence, '--evidence <what the judge saw>')
-    if (!WINNERS.includes(o.winner)) refuse(`Add --winner with one of: ${WINNERS.join(', ')}. Use "none" if the control build is not finished.`)
     return change((run) => {
       const t = ticketOf(run, id)
       if (!t.control) refuse(`Ticket "${id}" has no control build.`)
       if (t.control.winner) refuse(`The builds of "${id}" are compared already.`)
-      let commit = null
-      if (o.winner !== 'none') {
-        sameCommit(run, t)
-        if (!t.control.builder) refuse(`Run first: control ${id} --builder <name>`)
-        if ([t.builder, t.control.builder].some((b) => sameName(b, by))) refuse(`"${by}" built one of the two, so "${by}" cannot judge them.`)
-        requireChecker(run, by)
-        const tree = treeOf(run, controlName(t))
-        if (must(tree, 'status', '--porcelain')) refuse(`The control build has changes that are not committed: ${tree}`)
-        commit = must(tree, 'rev-parse', 'HEAD')
-        if (commit === t.control.base) refuse('The control build has no commit. Wait for it, or use --winner none.')
+      if (o.none !== undefined) {
+        const reason = requireText(o.none, '--none <why there is nothing to compare>')
+        if (t.control.shown) refuse(`"${id}" has two builds that the user can see, so the user picks. If the user is away, the ticket waits.`)
+        closeAgent(run, t.control.builder)
+        Object.assign(t.control, { winner: 'none', evidence: reason })
+        return `Recorded. The report says that the user did not compare the builds. Next: ${nextStep(run)}`
       }
-      closeAgent(run, by)
+      sameCommit(run, t)
+      if (!t.control.builder) refuse(`Run first: control ${id} --builder <name>`)
+      const missing = missingChecks(run, t).filter((k) => k !== 'compare')
+      if (missing.length) refuse(`Ticket "${id}" still needs: ${missing.join(', ')}. The user sees only a result that passed its checks.`)
+      const other = treeOf(run, controlName(t))
+      if (must(other, 'status', '--porcelain')) refuse(`The control build has changes that are not committed: ${other}`)
+      const commit = must(other, 'rev-parse', 'HEAD')
+      if (commit === t.control.base) refuse('The control build has no commit. Wait for it. If it could not finish: compare <ticket> --none <reason>')
       closeAgent(run, t.control.builder)
-      Object.assign(t.control, { winner: o.winner, by, evidence, commit })
-      const kept = commit ? dropTree(run, controlName(t)) : ''
-      return `Recorded.${o.winner === 'control' ? ` The build without the rules is better. If the user is there, ask which one to use. For the control build: use-control ${id} --answer <words>. If nobody can answer, keep the build with the rules. The report names the other branch.` : ''}${kept} Next: ${nextStep(run)}`
+      // The same two commits keep their names, because the user can have seen them already.
+      if (t.control.shown?.commit !== t.commit) t.control.shown = { commit: t.commit, control: randomInt(2) ? 'A' : 'B' }
+      t.control.commit = commit
+      const isControl = (name) => t.control.shown.control === name
+      const why = readFileSync(runDir(run, 'tickets', `${id}.md`), 'utf8').match(/^\*\*Why:\*\*[ \t]*(.+)$/m)?.[1].trim()
+      return [`The user judges ${id}.`, ...['A', 'B'].map((n) => `${n}: ${isControl(n) ? other : treeOf(run, t.id)}`), ...(why ? [`What the user wants from it: ${why}`] : []),
+        `Put the two results in ${runDir(run, 'evidence', `pick-${id}`)}, with the names A and B. Do not show these paths, and do not say how A and B were made.`,
+        'Give no opinion before the answer. "User pick" in references/briefs.md says how to ask.', `Next: ${nextStep(run)}`].join('\n')
     })
   },
 
-  'use-control'([id], o) {
-    const answer = requireText(o.answer, "--answer <the user's words>")
+  pick([id, choice], o) {
+    if (!PICKS.includes(choice)) refuse(`Use: pick <ticket> ${PICKS.join('|')}. "change" means that the user wants neither, or a mix.`)
+    const answer = requireText(o.answer, "--answer <the user's words: which one, and why>")
+    const evidence = requireText(o.evidence, '--evidence <what differs between A and B, as facts>')
     return change((run) => {
       const t = ticketOf(run, id)
-      if (!t.control?.commit) refuse(`Ticket "${id}" has no control build that was compared.`)
-      if (t.control.used) refuse(`Ticket "${id}" uses its control build already.`)
+      if (!t.control) refuse(`Ticket "${id}" has no control build.`)
+      if (t.control.winner) refuse(`The user picked for "${id}" already.`)
+      if (!waitsForPick(t)) refuse(`The user has not seen these two results of "${id}". Run first: compare ${id}`)
       sameCommit(run, t)
+      const { control } = t.control.shown
+      const made = `${control} was made without the craft rules, and ${control === 'A' ? 'B' : 'A'} with them. You can tell the user now.`
+      const usesControl = choice === control
       const tree = treeOf(run, t.id)
-      if (must(tree, 'status', '--porcelain')) refuse(`The worktree has changes that are not committed: ${tree}`)
+      if (usesControl && must(tree, 'status', '--porcelain')) refuse(`The worktree has changes that are not committed: ${tree}`)
+      ;(t.control.picks ??= []).push({ choice, answer })
+      saveTaste(run, t, { change: 'neither version was right', tie: 'no clear difference' }[choice] ?? `the user picked ${choice}`, answer, evidence)
+      if (choice === 'change') {
+        t.control.shown = null
+        Object.assign(t, { state: 'building', checks: {} })
+        return `${id} goes back to ${t.builder}, with the words of the user. This is not a failed try. ${t.builder} made ${control === 'A' ? 'B' : 'A'}. The other result is in ${treeOf(run, controlName(t))}. Do not say that it is a control build. Then: built ${id}, all the checks, and compare ${id} again.`
+      }
+      Object.assign(t.control, { winner: choice === 'tie' ? 'tie' : usesControl ? 'control' : 'brief', evidence })
+      if (!usesControl) return `Recorded in ${tasteFile()}. ${made}${dropTree(run, controlName(t))} Next: ${nextStep(run)}`
       const kept = `${branchOf(run, t)}--brief`
       must(root.path, 'branch', kept, t.commit)
       must(tree, 'reset', '--hard', t.control.commit)
       Object.assign(t, { state: 'building', builder: t.control.builder, commit: null, checks: {}, craft: [] })
-      t.control.used = answer
-      return `${id} continues with the control build. The first build stays on ${kept}. The craft rules do not apply to it. Next: built ${id}, and then all the checks.`
+      return `Recorded in ${tasteFile()}. ${made} ${id} continues with the pick of the user. The first build stays on ${kept}. The craft rules do not apply to it.${dropTree(run, controlName(t))} Next: built ${id}, and then all the checks.`
     })
   },
 
@@ -894,6 +930,7 @@ const commands = {
         ...(run.settings.prepare ? [`Prepare: ${run.settings.prepare}`] : []), `Checks: ${run.settings.checks.join(' ; ')}`, ...(last ? [`Last failure (${last.kind}): ${last.reason}`] : []), ...(needsCause(t) ? [`Cause note, before the fix: ${causeFile(run, t)}`] : []),
         ...(t.craft?.length ? [`Craft rules, in ${runDir(run, 'craft')}:`, ...run.craft.filter((r) => t.craft.includes(r.id)).map((r) => `  ${r.id}: ${r.rule}`)] : []),
         ...(t.craft?.length ? [`Look note, after the rules pass: ${lookFile(run, t)}`] : []),
+        ...tasteLine(),
         ...(agent === 'new' ? [`Put "${builder}" in the description of the subagent.`] : agent ? [`${builder} ran already. Continue it with a message. If it is gone, use a different name for the new builder.`] : []), ...(t.control && !t.control.builder ? [`Then start its control build: control ${id} --builder <other name>`] : [])].join('\n')
     })
   },
@@ -982,7 +1019,7 @@ const commands = {
       const t = ticketOf(run, id)
       sameCommit(run, t)
       const missing = missingChecks(run, t)
-      if (missing.length) refuse(`Ticket "${id}" still needs: ${missing.join(', ')}. ${missing[0] === 'tests' ? `Run: test ${id}` : missing[0] === 'compare' ? `Run: ${t.control.builder ? '' : `control ${id} --builder <name>, then `}compare ${id} --by <judge> --winner <${WINNERS.join('|')}> --evidence <text>` : `Run: check ${id} --by <name> --kind ${missing.filter((k) => k !== 'compare').join(',')} ...`}`)
+      if (missing.length) refuse(`Ticket "${id}" still needs: ${missing.join(', ')}. ${missing[0] === 'tests' ? `Run: test ${id}` : missing[0] === 'compare' ? `Run: ${t.control.builder ? '' : `control ${id} --builder <name>, then `}compare ${id}. Then the user picks` : `Run: check ${id} --by <name> --kind ${missing.filter((k) => k !== 'compare').join(',')} ...`}`)
       refuseGuardProblems(run, t, t.commit)
       const tree = runTree(run)
       const dirty = must(tree, 'status', '--porcelain', '--untracked-files=no')
@@ -1120,7 +1157,7 @@ const commands = {
 function main() {
   const text = { type: 'string' }
   try {
-    const { values, positionals: [name, ...rest] } = parseArgs({ allowPositionals: true, options: { idea: text, base: text, confirm: text, answer: text, builder: text, by: text, kind: text, pass: { type: 'boolean' }, fail: text, evidence: text, reason: text, result: text, method: text, winner: text } })
+    const { values, positionals: [name, ...rest] } = parseArgs({ allowPositionals: true, options: { idea: text, base: text, confirm: text, answer: text, builder: text, by: text, kind: text, pass: { type: 'boolean' }, fail: text, evidence: text, reason: text, result: text, method: text, none: text } })
     const command = Object.hasOwn(commands, name ?? '') ? commands[name] : refuse(`Use one of these commands: ${Object.keys(commands).join(', ')}`)
     console.log(command(rest, values))
   } catch (e) {
