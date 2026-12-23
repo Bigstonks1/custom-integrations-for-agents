@@ -114,6 +114,8 @@ F stage abTest --result pass --evidence "<question: pick and reason>"
 
 First design what the tickets share. Follow `../module-design/SKILL.md` for each module that two or more tickets use. Write its name, its interface and its owner ticket in `spec.md`, under "Shared modules". Without this, two builders at the same time make two interfaces for one thing.
 
+**Look up what exists.** If the project has a `.claude/skills/verify-<app>/`, read its `map/README.md`, and the rows of the inventory and connections that the idea touches. With no map, read its `features/`. Follow each connection one step from what a ticket changes: a feature at the other end can break. The map says where to look. The code is right if they differ.
+
 Then split the spec into tickets. Write `.factory/runs/<run>/tickets/<id>.md` for each one, as [`references/briefs.md`](references/briefs.md) says. Then write `plan.json`, and run `F plan <file>`:
 
 ```json
@@ -124,6 +126,7 @@ Then split the spec into tickets. Write `.factory/runs/<run>/tickets/<id>.md` fo
 - Each ticket is a thin slice through all the layers, and can be checked alone. One agent can finish it in one context.
 - A ticket is blocked only by a ticket that it cannot work without. Two tickets that change the same files also need an order. A feature whose criteria use behaviour that a `fix` corrects waits for that fix.
 - `kind` is `fix` for a ticket that corrects wrong behaviour, and `feature` for all others. Each bug that a stage finds later is a `fix`.
+- With a map or `features/`, each ticket file has a line "**Could break:**". It has the IDs of the features that must still work, or "none:" and the reason. The checker tries each one. `F plan` says which rows of the map are old.
 - With craft briefs, each ticket file has a line "**Craft rules:**" with the ids that it must meet, or "none:" and the reason. `F plan` lists each rule that no ticket uses.
 - If `controlBuilds` is on, put `"control": true` on the tickets that the user wants to compare. Recommend 1 or 2 tickets where people see, hear or read the result. Each one costs a second build, and the ticket waits for the pick of the user.
 - In a new project, ticket 01 makes the app start and the checks pass.
@@ -173,7 +176,7 @@ Do the stages that are on, in this order. Record each one with `F stage <name> -
 1. **review:** an agent that built nothing reads the full diff of the run branch against the base. It looks for what a ticket review cannot see: duplicate code, two ways to do one thing, and gaps against `spec.md`. It also looks at the architecture, as the final review brief says. An architecture note is a suggestion for `summary.md`. **It never becomes a ticket in this run**, because the user picks the refactors. If the run has only one ticket, its checker read the same diff. Give that checker part 2 of the brief too, and record `skipped` with that reason.
 2. **verify:** put all evidence in `.factory/runs/<run>/evidence/`.
    - **With a `verify-<app>` skill:** drive the real app from the run worktree with it, then follow `../qa/SKILL.md` with the target `diff`. Record with `--method skill`.
-   - **With none:** start the app as its README says, and use it as a user does, with a browser or the command line. For each changed feature, try the main path, wrong input, and one feature next to it. Prove each bug two times. Record with `--method hand`. The report says that this proof is weaker.
+   - **With none:** start the app as its README says, and use it as a user does, with a browser or the command line. For each changed feature, try the main path, wrong input, and one feature next to it. Also try each feature that a ticket names under "Could break". Prove each bug two times. Record with `--method hand`. The report says that this proof is weaker.
    - **Then the hidden scenarios:** give a new agent the tester brief. If one fails, write a ticket that describes the wrong behaviour, and do not copy the scenario into it. After the fix, run all of them again, at most 2 rounds. Never change a scenario to make it pass. If one is wrong, record `fail`, and tell the user why.
 3. **selfImprove:** read `../self-improve/SKILL.md`, and follow "In a software-factory run".
 

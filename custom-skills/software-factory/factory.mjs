@@ -518,6 +518,52 @@ function craftLine(run, name, text) {
   return { ids, problem: wrong.length ? `${name} names craft rules that do not exist: ${wrong.join(', ')}. Rules: ${known.join(', ')}` : null }
 }
 
+// ---------- feature map ----------
+
+// The features that the verify-<app> skills of the project know. A map gives the source files and the commit of the last check.
+function featureMap(run) {
+  const items = new Map()
+  const paths = []
+  for (const skills of [join(runTree(run), '.claude', 'skills'), join(root.path, '.claude', 'skills')]) {
+    for (const name of paths.length || !existsSync(skills) ? [] : readdirSync(skills).filter((d) => d.startsWith('verify-'))) {
+      const features = join(skills, name, 'features')
+      const inventory = join(skills, name, 'map', 'inventory.md')
+      if (existsSync(features)) {
+        const found = readdirSync(features).filter((f) => f.endsWith('.md') && f !== 'README.md')
+        for (const f of found) items.set(f.slice(0, -3), { files: [], checked: null })
+        if (found.length) paths.push(features)
+      }
+      if (!existsSync(inventory)) continue
+      paths.push(join(skills, name, 'map'))
+      for (const row of readFileSync(inventory, 'utf8').split(/\r?\n/)) {
+        const cells = row.split(/(?<!\\)\|/).map((c) => c.trim())
+        const id = cells[1]?.match(/^`([\w-]+)`$/)?.[1]
+        if (id && cells.length >= 9) items.set(id, { files: [...cells[5].matchAll(/`([^`]+?)(?::\d+)?`/g)].map((m) => m[1]), checked: cells[7].replaceAll('`', '') })
+      }
+    }
+  }
+  return { items, paths }
+}
+
+// "**Could break:** checkout, refund", or "**Could break:** none: <reason>".
+function breakLine(name, text, map) {
+  const line = text.match(/^\*\*Could break:\*\*[ \t]*(.*)$/m)?.[1].trim()
+  const where = `Look in ${map.paths.join(' and ')}`
+  if (!line) return { ids: [], problem: `${name} has no line "**Could break:**". Name the features that this ticket can break, or write "none:" and the reason. ${where}` }
+  if (/^none:\s*\S/i.test(line)) return { ids: [] }
+  const ids = [...new Set(line.split(/[\s,]+/).map((x) => x.replace(/[`.]/g, '')).filter(Boolean))]
+  const wrong = ids.filter((id) => !map.items.has(id))
+  return { ids, problem: wrong.length ? `${name} names features that the map does not have: ${wrong.join(', ')}. ${where}` : null }
+}
+
+// A row is old if its files changed after its last check. A row with no commit cannot say.
+function isOldRow(run, { files, checked }) {
+  if (!checked) return false
+  if (!/^[0-9a-f]{7,40}$/.test(checked)) return true
+  const r = git(root.path, 'diff', '--name-only', checked, run.branch, '--', ...files.map((f) => `:(literal)${f}`))
+  return !r.ok || (files.length > 0 && r.out !== '')
+}
+
 const unusedRules = (run) => run.craft.filter((r) => !run.tickets.some((t) => t.craft?.includes(r.id)))
 
 // ---------- guard ----------
@@ -665,6 +711,7 @@ function reportText(run) {
       const users = tickets.filter((t) => t.craft?.includes(r.id)).map((t) => `${t.id}: ${t.checks.craft ? `pass (${t.checks.craft.by})` : 'not checked'}`)
       return `- **${r.id}**: ${r.rule} ${users.length ? users.join(', ') : '**No ticket used it.**'}`
     }), ''] : []),
+    ...(tickets.some((t) => t.breaks?.length) ? ['## Old features that a ticket could break', '', ...tickets.filter((t) => t.breaks?.length).map((t) => `- **${t.id}**: ${t.breaks.join(', ')}: ${t.checks.accept ? `still work (${t.checks.accept.by})` : 'not checked'}`), ''] : []),
     ...(tickets.some((t) => t.look) ? ['## What the builders saw in their results', '', ...tickets.filter((t) => t.look).map((t) => `- **${t.id}**: weakest: ${t.look.weakest.replace(/\s*\n\s*/g, ' ')} Changed: ${t.look.changed.replace(/\s*\n\s*/g, ' ')}`), ''] : []),
     ...(tickets.some((t) => t.control) ? ['## Control builds', '', ...tickets.filter((t) => t.control).map((t) => `- **${t.id}**: ${{ brief: 'you picked the build with craft rules', control: '**you picked the build without craft rules**', tie: 'you saw no clear difference, so the build with craft rules stays' }[t.control.winner] ?? '**you did not compare the builds**'}. ${(t.control.picks ?? []).map((x) => `You said: "${oneLine(x.answer)}" `).join('')}${t.control.evidence ?? ''}${t.control.commit ? ` Branch \`${run.branch}-${controlName(t)}\`.` : ''}`), ''] : []),
     ...(failures.length ? ['## Failed tries', '', ...failures, ''] : []),
@@ -793,6 +840,8 @@ const commands = {
       const problems = planProblems(run.tickets, added)
       const most = run.settings.limits.maxTickets
       const craft = new Map()
+      const map = featureMap(run)
+      const breaks = new Map()
       if (run.tickets.length + (added?.length ?? 0) > most) problems.push(`The limit is ${most} tickets, and this makes ${run.tickets.length + added.length}. Ask the user which part to do first, or for a higher limit.`)
       if (run.settings.stages.verify && !scenariosHash(run)) problems.push(`Write ${runDir(run, 'hidden', 'scenarios.md')} first, from spec.md. The scenarios must exist before the code.`)
       if (run.settings.stages.verify && !run.tickets.length && stopsAt(run.settings, 'scenarios') && (!run.approvals.scenarios || run.scenarios !== scenariosHash(run))) problems.push('The user wants to see the hidden scenarios. Show them, then run: approve scenarios --answer <words>')
@@ -805,16 +854,23 @@ const commands = {
           if (problem) problems.push(problem)
           craft.set(t.id, ids)
         }
+        if (map.items.size && existsSync(path)) {
+          const { ids, problem } = breakLine(path, readFileSync(path, 'utf8'), map)
+          if (problem) problems.push(problem)
+          breaks.set(t.id, ids)
+        }
         if (t.control && !(run.settings.controlBuilds && craft.get(t.id)?.length)) problems.push(`Ticket "${t.id}" has "control", but ${run.settings.controlBuilds ? 'it names no craft rules, so there is nothing to compare' : 'the user did not turn control builds on'}.`)
       }
       if (problems.length) refuse(`The plan is not saved:\n- ${problems.join('\n- ')}`)
       const warning = checkWriting(run, runTextProblems(run, 'spec.md', ...added.map((t) => `tickets/${t.id}.md`)), 'Correct these files, then run plan again.')
-      for (const t of added) run.tickets.push({ id: t.id, title: t.title.trim(), kind: t.kind, blockedBy: t.blockedBy, state: 'todo', tries: 0, builder: null, commit: null, checks: {}, failures: [], allowed: [], cause: null, craft: craft.get(t.id) ?? [], control: t.control ? { builder: null } : null })
+      for (const t of added) run.tickets.push({ id: t.id, title: t.title.trim(), kind: t.kind, blockedBy: t.blockedBy, state: 'todo', tries: 0, builder: null, commit: null, checks: {}, failures: [], allowed: [], cause: null, craft: craft.get(t.id) ?? [], breaks: breaks.get(t.id) ?? [], control: t.control ? { builder: null } : null })
       run.scenarios ??= scenariosHash(run)
-      const map = run.settings.diagrams === 'off' ? '' : `\n\nMap for the user:\n${drawPlan(run.tickets, run.settings.diagrams)}\n`
+      const old = [...new Set([...breaks.values()].flat())].filter((id) => isOldRow(run, map.items.get(id)))
+      const oldRows = old.length ? `\nThe code of these features changed after the map was checked, so read the code too: ${old.join(', ')}. After the run, the user can start /maintain-feature-map.` : ''
+      const drawn = run.settings.diagrams === 'off' ? '' : `\n\nMap for the user:\n${drawPlan(run.tickets, run.settings.diagrams)}\n`
       const unused = unusedRules(run)
       const left = unused.length ? `\nNo ticket uses these craft rules. Add each one to a ticket, or tell the user why not:\n- ${unused.map((r) => `${r.id}: ${r.rule}`).join('\n- ')}` : ''
-      return `${added.length} tickets added.${map}${warning}${left}\nNext: ${nextStep(run)}`
+      return `${added.length} tickets added.${drawn}${warning}${left}${oldRows}\nNext: ${nextStep(run)}`
     })
   },
 
@@ -990,6 +1046,7 @@ const commands = {
       return [`${id}: try ${t.tries + 1} of ${maxTries(run)}, builder ${builder}.`, `Worktree: ${tree}`, `Branch: ${branchOf(run, t)}`, `Ticket: ${runDir(run, 'tickets', `${id}.md`)}`,
         ...(run.settings.prepare ? [`Prepare: ${run.settings.prepare}`] : []), `Checks: ${run.settings.checks.join(' ; ')}`, ...(last ? [`Last failure (${last.kind}): ${last.reason}`] : []), ...(needsCause(t) ? [`Cause note, before the fix: ${causeFile(run, t)}`] : []),
         ...(t.craft?.length ? [`Craft rules, in ${runDir(run, 'craft')}:`, ...run.craft.filter((r) => t.craft.includes(r.id)).map((r) => `  ${r.id}: ${r.rule}`)] : []),
+        ...(t.breaks?.length ? [`Must still work: ${t.breaks.join(', ')}. See ${featureMap(run).paths.join(' and ')}`] : []),
         ...(t.craft?.length ? [`Look note, after the rules pass: ${lookFile(run, t)}`] : []),
         ...tasteLine(),
         ...(agent === 'new' ? [`Put "${builder}" in the description of the subagent.`] : agent ? [`${builder} ran already. Continue it with a message. If it is gone, use a different name for the new builder.`] : []), ...(t.control && !t.control.builder ? [`Then start its control build: control ${id} --builder <other name>`] : [])].join('\n')
@@ -1047,8 +1104,8 @@ const commands = {
       closeAgent(run, by)
       if (o.fail !== undefined) return countTry(run, t, kinds.join(', '), by, requireText(o.fail, '--fail <reason>'))
       const evidence = requireText(o.evidence, '--evidence <what the checker saw>')
-      const silent = kinds.includes('craft') ? (t.craft ?? []).filter((r) => !new RegExp(`(^|[^\\w-])${r}(?![\\w-])`).test(evidence)) : []
-      if (silent.length) refuse(`The evidence says nothing about ${silent.join(', ')}. For each craft rule, write its id and what the checker saw.`)
+      const silent = [...(kinds.includes('craft') ? t.craft ?? [] : []), ...(kinds.includes('accept') ? t.breaks ?? [] : [])].filter((r) => !new RegExp(`(^|[^\\w-])${r}(?![\\w-])`).test(evidence))
+      if (silent.length) refuse(`The evidence says nothing about ${silent.join(', ')}. For each craft rule, and each feature under "Could break", write its id and what the checker saw.`)
       for (const k of kinds) t.checks[k] = { by, evidence }
       return `${id}: ${kinds.join(' and ')} pass. Next: ${nextStep(run)}`
     })

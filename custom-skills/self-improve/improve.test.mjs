@@ -28,7 +28,14 @@ function world(t, setup = {}) {
     ok(...args) { const r = w.run(args); assert.ok(r.ok, `${args.join(' ')}\n${r.text}`); return r.text },
     no(pattern, ...args) { const r = w.run(args); assert.ok(!r.ok, `${args.join(' ')} was accepted\n${r.text}`); assert.match(r.text, pattern) },
     begin(path, ...more) { return w.ok('begin', join(dir, path), '--why', 'spaces, not tabs', '--behaviour', 'yes', ...more).match(/Edit (\d+)/)[1] },
-    commit: (id, ...more) => w.ok('commit', id, '--proof', 'replay', '--evidence', 'new skill used spaces', ...more),
+    commit: (id, ...more) => w.ok('commit', id, '--proof', 'review', '--evidence', 'new skill used spaces', ...more),
+    // Runs a replay, and returns the number of the new copy.
+    replay(id, text = 'Use spaces.') {
+      const copies = [...w.ok('replay', id).matchAll(/Agent (\d): rules in (.*), result in (.*)/g)]
+      for (const [, , , result] of copies) writeFileSync(join(result, 'actions.md'), 'wrote a note')
+      return copies.find(([, , rules]) => readFileSync(join(rules, 'SKILL.md'), 'utf8').includes(text))[1]
+    },
+    verdict: (id, pick) => ['verdict', id, '--by', 'judy', '--pick', pick, '--evidence', 'it used spaces'],
   }
   mkdirSync(join(dir, 'project'))
   w.write('repo/notes/SKILL.md', SKILL)
@@ -105,6 +112,54 @@ test('an edit without a change, without proof or with broken frontmatter is not 
   w.no(/still open/, 'begin', w.path('repo/notes'), '--why', 'x', '--behaviour', 'no')
   w.ok('cancel', id)
   assert.equal(w.read('repo/notes/SKILL.md'), SKILL)
+})
+
+test('a replay counts only if an agent without labels prefers the new copy', (t) => {
+  const w = world(t)
+  const id = w.begin('repo/notes')
+  w.no(/nothing to compare/, 'replay', id)
+  w.write('repo/notes/SKILL.md', FIXED)
+  w.no(/No agent judged/, 'commit', id, '--proof', 'replay', '--evidence', 'trust me')
+  w.no(/There is no replay/, ...w.verdict(id, '1'))
+  w.ok('replay', id)
+  w.no(/There is no result/, ...w.verdict(id, '1'))
+  const wrong = w.replay(id) === '1' ? '2' : '1'
+  assert.match(w.ok(...w.verdict(id, wrong)), /old copy did better/)
+  w.no(/has a verdict/, ...w.verdict(id, 'both'))
+  w.no(/did not prove it/, 'commit', id, '--proof', 'replay')
+  w.replay(id)
+  assert.match(w.ok(...w.verdict(id, 'both')), /does not show that the new rule helps/)
+  const right = w.replay(id)
+  w.ok(...w.verdict(id, right))
+  w.write('repo/notes/SKILL.md', `${FIXED}More.\n`)
+  w.no(/changed after its replay/, 'commit', id, '--proof', 'replay')
+  w.write('repo/notes/SKILL.md', FIXED)
+  w.ok('commit', id, '--proof', 'replay')
+  assert.match(w.ok('list'), /proof replay \(4 replays\)/)
+})
+
+test('a prune needs the user, makes the text shorter, and passes if nothing got worse', (t) => {
+  const w = world(t)
+  w.no(/Only the user removes a rule/, 'begin', w.path('repo/notes'), '--why', 'a check covers it', '--behaviour', 'yes', '--prune')
+  const id = w.begin('repo/notes', '--prune', '--approved', 'yes, remove it')
+  w.write('repo/notes/SKILL.md', `${SKILL}More.\n`)
+  w.no(/did not get shorter/, 'commit', id, '--proof', 'review', '--evidence', 'x')
+  w.write('repo/notes/SKILL.md', SKILL.replace('Use tabs.\n', ''))
+  w.replay(id, 'Writes notes')
+  assert.match(w.ok(...w.verdict(id, 'both')), /nothing got worse/)
+  w.ok('commit', id, '--proof', 'replay')
+  assert.match(w.ok('list'), /\(prune\)/)
+  w.ok('undo', id)
+  assert.equal(w.read('repo/notes/SKILL.md'), SKILL)
+})
+
+test('the usage of a skill counts sessions, and not each call', (t) => {
+  const w = world(t)
+  w.write('repo/rare/SKILL.md', SKILL.replace('name: notes', 'name: rare'))
+  w.write('claude/projects/p/s1.jsonl', '{"name":"Skill","input":{"skill":"notes"}}\n{"name":"Skill","input":{"skill":"notes"}}\n')
+  w.write('claude/projects/p/s1/subagents/a.jsonl', '{"file_path":"C:\\\\x\\\\skills\\\\notes\\\\SKILL.md"}\n')
+  w.write('claude/projects/p/s2.jsonl', '<command-name>/notes</command-name> and the text rare\n')
+  assert.match(w.ok('usage'), /2 sessions in the last 90 days[^]*rare +0 sessions\nnotes +2 sessions, last/)
 })
 
 test('undo names the order, and refuses to lose a change made by hand', (t) => {

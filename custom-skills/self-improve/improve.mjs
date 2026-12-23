@@ -4,11 +4,16 @@
 //   setup save <file.json>                    check the setup, then save it
 //   begin <path> [more files] --why <lesson> --behaviour yes|no [--approved <the user's words>]
 //                                             snapshot a skill folder or files, before you edit them
+//                                             --prune: the edit only removes text, and the user approved it
+//   replay <id>                               make two copies without labels, the old and the new, in a random order
+//   verdict <id> --by <judge> --pick 1|2|both|neither --evidence <text>
+//                                             what an agent that knows neither copy decided
 //   commit <id> [--proof replay|review|full --evidence <text>] [--sync overwrite|skip]
 //                                             check the edit, copy it to the installed skill, log it
 //   cancel <id>  |  undo <id>                 put the files back
 //   redo <id>                                 use an undone edit again
 //   diff <id>    |  list                      what one edit changed, or all edits
+//   usage [--days 90]                         in how many sessions each skill was used
 //   archive <skill folder> --why <reason> --approved <the user's words>
 //   propose <file.json> --session <name>      save edits for later: [{ "path", "why", "behaviour", "old", "new" }]
 //   pending      |  close <session>           sessions and proposed edits that wait for the user
@@ -17,7 +22,7 @@
 // Claude Code calls on-session-end, on-session-start and review-session through the hook.
 // State is in ~/.claude/self-improve (or $SELF_IMPROVE_HOME). An error says what to do next.
 import { spawn, spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomInt } from 'node:crypto'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -185,7 +190,7 @@ function putBack(edit, path, saved, label) {
   rmSync(path, { recursive: true })
 }
 
-function begin(paths, { why, behaviour, approved, unattended = false }, project = projectRoot()) {
+function begin(paths, { why, behaviour, approved, prune = false, unattended = false }, project = projectRoot()) {
   const s = setup()
   if (!paths.length) refuse('Name the skill folder or the files: begin <path> ...')
   const targets = paths.map((p) => target(p, s, project))
@@ -194,10 +199,11 @@ function begin(paths, { why, behaviour, approved, unattended = false }, project 
   requireText(why, '--why <the lesson>')
   if (!['yes', 'no'].includes(behaviour)) refuse('Add --behaviour yes if a future agent will act differently, or --behaviour no for a pure wording fix.')
   if (s.approval === 'ask' && !approved?.trim()) refuse('The setup says that the user approves each edit. Show the edit, then add --approved <the user\'s words>.')
+  if (prune && !approved?.trim()) refuse('Only the user removes a rule. Show the rule and the reason, then add --approved <the user\'s words>.')
   if (items[0].name === 'self-improve' && !approved?.trim()) refuse('An edit of self-improve itself always needs the user. Show the edit, then add --approved <the user\'s words>.')
   const busy = allEdits().find((e) => e.status === 'open' && e.items.some((i) => items.some((x) => x.path === i.path)))
   if (busy) refuse(`Edit ${busy.id} of the same files is still open. Run: commit ${busy.id}, or cancel ${busy.id}`)
-  const edit = { id: newEditId(), at: new Date().toISOString(), status: 'open', kind: 'edit', why: why.trim(), behaviour: behaviour === 'yes', approved: approved?.trim() ?? null, unattended, items }
+  const edit = { id: newEditId(), at: new Date().toISOString(), status: 'open', kind: 'edit', why: why.trim(), behaviour: behaviour === 'yes', approved: approved?.trim() ?? null, prune, unattended, items }
   items.forEach((item, i) => {
     item.before = fingerprint(item.path)
     snapshot(item.path, editDir(edit.id, `before-${i}`))
@@ -216,12 +222,65 @@ function skillProblem(item) {
   return name && name !== item.name ? `The frontmatter name "${name}" is not the folder name "${item.name}".` : null
 }
 
+const replayDir = (e, ...parts) => editDir(e.id, `replay-${e.replays.length}`, ...parts)
+const itemsNow = (e) => e.items.map((i) => fingerprint(i.path)).join(' ')
+
+// The session that wrote the edit must not know which copy is new, so the output does not say it.
+function replay(id) {
+  const e = findEdit(id, 'open')
+  if (e.items.every((i) => fingerprint(i.path) === i.before)) refuse(`Edit ${id} changed nothing, so there is nothing to compare.`)
+  ;(e.replays ??= []).push({ newCopy: String(randomInt(2) + 1), edited: itemsNow(e) })
+  for (const n of ['1', '2']) {
+    mkdirSync(replayDir(e, n, 'result'), { recursive: true })
+    mkdirSync(replayDir(e, n, 'rules'), { recursive: true })
+    e.items.forEach((item, i) => {
+      const from = n === e.replays.at(-1).newCopy ? item.path : editDir(id, `before-${i}`)
+      if (existsSync(from)) copyInto(from, statSync(from).isDirectory() ? replayDir(e, n, 'rules') : replayDir(e, n, 'rules', basename(item.path)))
+    })
+  }
+  saveEdit(e)
+  return [`Replay ${e.replays.length} of edit ${id}. One copy is old and one is new. Do not look which one is which.`,
+    ...['1', '2'].map((n) => `Agent ${n}: rules in ${replayDir(e, n, 'rules')}, result in ${replayDir(e, n, 'result')}`),
+    `Then a third agent reads only the two result folders: verdict ${id} --by <name> --pick 1|2|both|neither --evidence <what it saw>`].join('\n')
+}
+
+// A new rule must win. A removed rule must only make nothing worse.
+const replayPassed = (e, r) => r.pick === r.newCopy || (e.prune && r.pick === 'both')
+
+function verdict(id, { by, pick, evidence }) {
+  const e = findEdit(id, 'open')
+  const r = e.replays?.at(-1) ?? refuse(`There is no replay of edit ${id}. Run: replay ${id}`)
+  if (r.pick) refuse(`Replay ${e.replays.length} of edit ${id} has a verdict: ${r.pick}. For a new one, run: replay ${id}`)
+  requireText(by, '--by <name of the agent that judged>')
+  requireText(evidence, '--evidence <what the judge saw>')
+  if (!['1', '2', 'both', 'neither'].includes(pick)) refuse('Use --pick 1, 2, both or neither. "both" means that both results are correct.')
+  const empty = ['1', '2'].filter((n) => !files(replayDir(e, n, 'result')).length)
+  if (empty.length) refuse(`There is no result in ${empty.map((n) => replayDir(e, n, 'result')).join(' and ')}. The judge needs both.`)
+  Object.assign(r, { by: by.trim(), pick, evidence: evidence.trim() })
+  saveEdit(e)
+  const other = pick === 'both' ? 'Both are correct. So the replay does not show that the new rule helps.' : pick === 'neither' ? 'Neither is correct. So the edit does not solve the problem.' : 'The old copy did better.'
+  return `Copy ${r.newCopy} is the new one. ${replayPassed(e, r) ? `${pick === 'both' ? 'Both are correct, so nothing got worse without the rule' : 'It did better'}. Next: commit ${id} --proof replay` : `${other} Run: cancel ${id}. Or change the edit, and replay it again. The log counts each replay.`}`
+}
+
+function replayEvidence(e) {
+  const r = e.replays?.at(-1)
+  if (!r?.pick) refuse(`No agent judged a replay of edit ${e.id}. Run: replay ${e.id}, and then verdict`)
+  if (!replayPassed(e, r)) refuse(`The last replay of edit ${e.id} did not prove it: ${r.evidence} Run: cancel ${e.id}`)
+  if (r.edited !== itemsNow(e)) refuse(`Edit ${e.id} changed after its replay. Run: replay ${e.id}`)
+  return `Replay ${e.replays.length}, judged by ${r.by} without labels: ${r.evidence}`
+}
+
+const bytes = (path) => (!existsSync(path) ? 0 : statSync(path).isDirectory() ? files(path).reduce((n, f) => n + bytes(join(path, f)), 0) : readFileSync(path, 'latin1').replaceAll('\r\n', '\n').length)
+
 function commit(id, { proof, evidence, sync }) {
   const e = findEdit(id, 'open')
   if (e.items.every((i) => fingerprint(i.path) === i.before)) refuse(`Edit ${id} changed nothing. Make the change, or run: cancel ${id}`)
   if (proof && !['replay', 'review', 'full'].includes(proof)) refuse('Use --proof replay, review or full.')
   if (e.behaviour && !proof) refuse('This edit changes behaviour. Ask the user how to prove it, do that, then add --proof replay|review|full --evidence <what you saw>.')
-  if (proof) requireText(evidence, '--evidence <what you saw>')
+  if (proof === 'review') requireText(evidence, '--evidence <what you saw>')
+  else if (proof && e.items[0].type === 'checks') requireText(evidence, '--evidence <how the check failed on the mistake and passed on the correct code>')
+  else if (proof) evidence = [replayEvidence(e), evidence?.trim()].filter(Boolean).join(' ')
+  if (e.prune && e.items.reduce((n, item, i) => n + bytes(item.path) - bytes(editDir(id, `before-${i}`)), 0) >= 0) refuse(`Edit ${id} is a prune, but the text did not get shorter. Remove text, or use a normal edit.`)
   if (sync && !['overwrite', 'skip'].includes(sync)) refuse('Use --sync overwrite or --sync skip.')
   const notes = []
   for (const item of e.items) {
@@ -310,8 +369,33 @@ function archive([path], { why, approved }) {
 }
 
 function list() {
-  const rows = allEdits().map((e) => `${e.id}  ${e.at.slice(0, 10)}  ${e.status.padEnd(9)} ${e.kind.padEnd(7)} ${(e.items[0].name ?? e.items.map((i) => basename(i.path)).join(', ')).padEnd(24)} proof ${e.proof ?? '-'}${e.unattended ? ' (background)' : ''}${e.redone ? ' (undone, then redone)' : ''}  ${e.why}`)
+  const rows = allEdits().map((e) => `${e.id}  ${e.at.slice(0, 10)}  ${e.status.padEnd(9)} ${e.kind.padEnd(7)} ${(e.items[0].name ?? e.items.map((i) => basename(i.path)).join(', ')).padEnd(24)} proof ${e.proof ?? '-'}${e.replays?.length > 1 ? ` (${e.replays.length} replays)` : ''}${e.prune ? ' (prune)' : ''}${e.unattended ? ' (background)' : ''}${e.redone ? ' (undone, then redone)' : ''}  ${e.why}`)
   return rows.length ? rows.join('\n') : 'There are no edits.'
+}
+
+// Counts the sessions that started a skill or read its file. A shell command that reads a skill does not count.
+function usage(_, { days = '90' }) {
+  if (!/^[1-9]\d{0,3}$/.test(days)) refuse('Use --days with a whole number, for example --days 90.')
+  const s = setup()
+  const from = Date.now() - Number(days) * 86_400_000
+  const roots = [s.copy === 'source' ? s.sourceDir : INSTALLED, join(projectRoot(), '.claude', 'skills')]
+  const names = [...new Set(roots.filter((r) => existsSync(r)).flatMap((r) => readdirSync(r).filter((d) => existsSync(join(r, d, 'SKILL.md')))))]
+  const seen = new Map(names.map((n) => [n, { sessions: new Set(), last: 0 }]))
+  const logs = join(CLAUDE, 'projects')
+  const all = new Set()
+  for (const f of existsSync(logs) ? files(logs).filter((x) => x.endsWith('.jsonl')) : []) {
+    const at = statSync(join(logs, f)).mtimeMs
+    if (at < from) continue
+    const session = f.split(sep)[1]?.replace(/\.jsonl$/, '') ?? f
+    all.add(session)
+    const text = readFileSync(join(logs, f), 'latin1')
+    for (const m of text.matchAll(/"skill":"([\w-]+)"|<command-name>\/([\w-]+)|"file_path":"[^"]*[\\/]([\w-]+)[\\/]+SKILL\.md"/g)) {
+      const u = seen.get(m[1] ?? m[2] ?? m[3])
+      if (u) { u.sessions.add(session); u.last = Math.max(u.last, at) }
+    }
+  }
+  const rows = [...seen].sort((a, b) => a[1].sessions.size - b[1].sessions.size || a[0].localeCompare(b[0])).map(([n, u]) => `${n.padEnd(32)} ${String(u.sessions.size).padStart(4)} sessions${u.last ? `, last ${new Date(u.last).toISOString().slice(0, 10)}` : ''}`)
+  return [`${all.size} sessions in the last ${days} days. A new skill, or one for a rare task, can correctly have 0.`, ...rows].join('\n')
 }
 
 function diff(id) {
@@ -503,6 +587,9 @@ const commands = {
   redo: ([id]) => redo(id),
   diff: ([id]) => diff(id),
   list,
+  usage,
+  replay: ([id]) => replay(id),
+  verdict: ([id], o) => verdict(id, o),
   archive,
   propose,
   pending,
@@ -515,7 +602,7 @@ const commands = {
 
 const text = { type: 'string' }
 try {
-  const { values, positionals: [name, ...rest] } = parseArgs({ allowPositionals: true, options: { why: text, behaviour: text, approved: text, proof: text, evidence: text, sync: text, session: text, settings: text, answer: text } })
+  const { values, positionals: [name, ...rest] } = parseArgs({ allowPositionals: true, options: { why: text, behaviour: text, approved: text, prune: { type: 'boolean' }, by: text, pick: text, days: text, proof: text, evidence: text, sync: text, session: text, settings: text, answer: text } })
   const command = Object.hasOwn(commands, name ?? '') ? commands[name] : refuse(`Use one of these commands: ${Object.keys(commands).filter((c) => !/session/.test(c)).join(', ')}`)
   const out = command(rest, values)
   if (out) console.log(out)

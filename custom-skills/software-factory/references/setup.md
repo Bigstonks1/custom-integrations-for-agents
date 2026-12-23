@@ -10,7 +10,7 @@ Do not ask for these. Find them, and use them in the questions:
 - How clear is the idea? Name the decisions that are open.
 - The check commands (tests, types, lint, build), and the command that prepares a new worktree (for example `npm ci`). Run the checks one time on the base branch. If they fail now, tell the user: each ticket would fail too.
 - The remote, the base branch, the branch protection, and if `gh` or a similar tool is signed in.
-- `.claude/skills/verify-*`: is there one? Is there a `map/` in it?
+- `.claude/skills/verify-*`: is there one? Is there a `map/` in it? With one, the plan names the features that each ticket can break. With a map that is missing or old, name `/feature-map` or `/maintain-feature-map` as a step before the run. The user starts them.
 - `node <self-improve folder>/improve.mjs setup`: is there a setup?
 - The permission mode. If Claude Code asks for each command, the run stops at each question. Tell the user this before the run, and let them choose the mode. Do not change it yourself.
 - Saved ab-test results in `docs/ab-tests/*.md` and `.factory/runs/*/ab-test/*.md`. A pick for a question of this idea is a decision: put it in the plan, and do not ask or test that question again.

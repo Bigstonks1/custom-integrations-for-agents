@@ -1,8 +1,8 @@
 ---
 name: self-improve
-description: Review a session, find lessons that last, and change the skills, project checks or CLAUDE.md so that the next session starts better. Each edit has a snapshot, a log and an undo. Start with /self-improve, /self-improve setup, /self-improve pending, /self-improve undo <id>, /self-improve redo <id> or /self-improve <transcript path>.
+description: Review a session, find lessons that last, and change the skills, project checks or CLAUDE.md so that the next session starts better. Each edit has a snapshot, a log and an undo. Start with /self-improve, /self-improve setup, /self-improve pending, /self-improve prune, /self-improve undo <id>, /self-improve redo <id> or /self-improve <transcript path>.
 disable-model-invocation: true
-argument-hint: "[setup | pending | list | undo <id> | redo <id> | <transcript path>]"
+argument-hint: "[setup | pending | prune | list | undo <id> | redo <id> | <transcript path>]"
 ---
 
 # Self-improve
@@ -16,6 +16,7 @@ Make the next session start better than this one. Correct the skill that was in 
 | `/self-improve` | Review this session: steps 1 to 5. |
 | `/self-improve <transcript path>` | Review that session. |
 | `/self-improve pending` | Go to [Pending](#pending). |
+| `/self-improve prune` | Look for rules that no longer help. Follow [`references/prune.md`](references/prune.md). |
 | `/self-improve setup` | Do the setup again. Show the old answers first. |
 | `/self-improve list`, `undo <id>` or `redo <id>` | Run `S list`. For an undo, run `S diff <id>` and then `S undo <id>`. `S redo <id>` uses an undone edit again. |
 
@@ -51,7 +52,7 @@ Show three short lists: **accepted** (lesson, proof, file, the exact edit), **re
 
 - **Approval.** If the setup says `ask`, ask about each edit. Show the old and the new text.
 - **Proof.** For each edit that changes behaviour, ask how to prove it. Group edits of the same skill.
-  - **Replay (Recommended):** "2 new subagents do the task that went wrong, one with the old skill and one with the new skill."
+  - **Replay (Recommended):** "2 new subagents do the task that went wrong, one with the old skill and one with the new skill. A third one judges the results, and does not know which is which."
   - **Review only:** "I read the new text for errors. Nothing shows that it helps."
   - **Full evaluation:** "More tasks and more runs. It is slower and uses more tokens."
 
@@ -72,15 +73,18 @@ For each edit:
    Leave out `--approved` if the setup says `alone`.
 2. Read the file again, then change it as `references/lessons.md` says.
 3. Prove it:
-   - **Replay:** give two new subagents the same start state and the task in the user's normal words. One reads the new skill. The other reads the old copy in `~/.claude/self-improve/edits/<id>/before-0/`. Do not tell them about the test, the lesson or each other. Compare what they did, not what they say. If the old skill also does it correctly, the replay proves nothing.
+   - **Replay:** follow [`references/replay.md`](references/replay.md). `S replay <id>` makes the two copies without labels. A third agent judges the results, and `S verdict` records it. You wrote the edit, so you do not judge it.
    - **Review only:** read the new text as an agent that knows nothing about this session. Look for a second meaning, and for a conflict with other rules.
-   - **Full evaluation:** use the `skill-creator` skill if it is installed. If not, replay 3 or more tasks, 2 times each. Include one task that the edit must not change.
+   - **Full evaluation:** use the `skill-creator` skill if it is installed. If not, make one replay with 3 or more tasks, 2 times each. Include one task that the edit must not change.
    - **Project check:** it must fail on the real mistake, and pass on the corrected code. Then run all the checks of the project. Do not change product code here.
 4. If the proof fails, run `S cancel <id>`, and tell the user. Do not weaken the test. If it passes:
 
    ```
-   S commit <id> --proof replay --evidence "<what you saw>"
+   S commit <id> --proof replay
+   S commit <id> --proof review --evidence "<what you saw>"
    ```
+
+   For a project check, use `--proof full` with the evidence. For a replay, the script uses the verdict. It refuses the commit if the new copy did not win, or if the edit changed after the replay.
 
    With `copy: source`, this also updates the installed copy. If that copy has its own changes, the script stops. Show the difference, and ask before you use `--sync overwrite` or `--sync skip`.
 
@@ -89,6 +93,8 @@ A skill is never deleted. If one must go, ask, then run `S archive <path> --why 
 ## 5. Report
 
 For each edit, give the ID, the file, the lesson, the proof with its result, and the undo command. Then name the lessons that wait for the user, and each area that needs `/improve-codebase-architecture`. Edits in a source repo are not committed: say which files changed, and let the user commit.
+
+If `S list` shows more than 10 edits since the last prune, offer `/self-improve prune`. This skill adds rules faster than it removes them.
 
 ## Pending
 
@@ -118,4 +124,4 @@ Copy the skill folder to `~/.claude/self-improve/edits/<date>-<skill>/` before e
 - Nous Research: Hermes agent, `background_review.py` and the curator docs (github.com/NousResearch/hermes-agent at commit `c080d349`, MIT), for the review of a session, the preference for the skill that was in use, what not to save, and the log with undo and archive.
 - Lauren Tan: pstack `reflect`, `correct` and the `eval` playbook (github.com/cursor/plugins at commit `48669ee`, MIT), for the filter, checks before prose, and a test that the tested agent does not know about.
 - Matt Pocock: `retro` skill (github.com/mattpocock/skills at commit `6634aff`, MIT), for the rule that a mistake with a fixed pattern gets a check.
-- Rewritten in our own words. The script, the setup, the source and installed copies, and the read-only background review are ours.
+- Rewritten in our own words. The script, the setup, the source and installed copies, the replay without labels, the prune and the read-only background review are ours.

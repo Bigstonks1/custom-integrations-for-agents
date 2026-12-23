@@ -12,6 +12,7 @@ Write in STE. Use the terms of `GLOSSARY.md`, if there is one. A subagent does n
 **Why:** <the part of spec.md that it serves>
 **Build:** <the behaviour, from the user's side, through all the layers>
 **Not in this ticket:** <what a builder could add by mistake>
+**Could break:** <with a feature map or features/: the IDs of features that must still work, such as checkout, refund. Or: none: <reason>>
 **Craft rules:** <with craft briefs: the ids, such as line-charts-1, line-charts-4. Or: none: <reason>>
 
 ## Acceptance criteria
@@ -47,6 +48,7 @@ Read first: <spec.md> (use the interfaces under "Shared modules", and do not cha
 <If F take printed a file with earlier picks:> Read <path>. It says what the user likes, in their own words. Follow it where it fits this ticket. The ticket wins.
 Prepare: <command>. Checks that must pass: <commands>.
 Follow the rules in <skills folder>/design-pattern-tan-pocock/SKILL.md, steps 2 to 6. Do not ask its questions: nobody can answer.
+<If F take printed "Must still work":> These features can break: <ids>. Read their rows or files in <path>, and run their tests before you return.
 <Second or third try: the last try failed because <reason>. Read the work in the worktree first. Keep what is good.>
 <A fix, or a second or third try:> Find the cause before you change the code. Follow <skills folder>/root-cause/SKILL.md.
    Write the cause note in <path that F take printed>, as root-cause/references/cause-note.md says. Outside your worktree, write only the notes that this brief names.
@@ -77,6 +79,7 @@ The project checks passed already. Do not trust the report of the builder: look 
 
 accept: for each acceptance criterion, run or read what proves it. Say pass or fail, and what you saw.
 Would the test fail if the behaviour was wrong? A criterion with no proof fails.
+<If the ticket names features under "Could break":> Try each one as its file in <features folder> says, or run what proves it. Give each ID a pass or a fail, and what you saw.
 <cause, for a fix or a second or third try:> Read <cause note> and <log of the old code>. Run its reproduction yourself.
    Is this the first wrong place, or only where the failure shows? Does the proof rule out the other causes?
    Does the new test fail on the old code because of this cause, and not because of a missing file or name?
