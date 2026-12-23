@@ -1155,7 +1155,7 @@ const commands = {
       if (name === 'verify' && o.result !== 'skipped' && !['skill', 'hand'].includes(o.method)) refuse('Add --method skill if you used the verify-<app> skill, or --method hand if there is none.')
       if (name === 'verify' && o.result === 'pass' && (!run.scenarios || run.scenarios !== scenariosHash(run))) refuse('hidden/scenarios.md is missing, or it changed after the plan. Do not change a scenario to make it pass. Put it back, or show the user the change and run: approve scenarios --answer <words>')
       if (name === 'abTest' && o.result === 'pass' && !run.approvals.design) {
-        if (stopsAt(run.settings, 'design')) refuse('The user picks the design. Show the scores, then run: approve design --answer <words>')
+        if (stopsAt(run.settings, 'design')) refuse('The user picks the design. Ask as step 4 of ab-test says, then run: approve design --answer <words>')
         ;(run.choices ??= []).push(`the design. ${evidence}`)
       }
       let warning = name === 'grilling' && o.result === 'pass' ? requireSpec(run) : ''

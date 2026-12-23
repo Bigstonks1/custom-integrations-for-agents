@@ -106,7 +106,7 @@ F stage research --result pass --evidence "<which skills and pages gave the rule
 F stage abTest --result pass --evidence "<question: pick and reason>"
 ```
 
-**If the user decides `design`,** stop at the scores and wait. Before you record `pass`, run `F approve design --answer "<words>"`. If you decide, pick the references and the version with the best scores. Say in the evidence what it does worse than the others.
+**If the user decides `design`,** ask as step 4 of `ab-test` says, and wait. For a question of taste, the user picks before they see your scores. Before you record `pass`, run `F approve design --answer "<words>"`. If you decide, pick the references and the version with the best scores. Say in the evidence what it does worse than the others.
 
 5. **Hidden scenarios, if verify is on:** write `.factory/runs/<run>/hidden/scenarios.md` from the spec, as [`references/briefs.md`](references/briefs.md) says. If the user decides `scenarios`, show them, and run `F approve scenarios --answer "<words>"`. A builder that knows the test can build for the test. So do not show them to a builder or a checker. Do not name their path.
 
