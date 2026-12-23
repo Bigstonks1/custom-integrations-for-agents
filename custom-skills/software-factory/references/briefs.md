@@ -28,6 +28,11 @@ Read first: <spec.md> (use the interfaces under "Shared modules", and do not cha
 Prepare: <command>. Checks that must pass: <commands>.
 Follow the rules in <skills folder>/design-pattern-tan-pocock/SKILL.md, steps 2 to 6. Do not ask its questions: nobody can answer.
 <Second or third try: the last try failed because <reason>. Read the work in the worktree first. Keep what is good.>
+<A fix, or a second or third try:> Find the cause before you change the code. Follow <skills folder>/root-cause/SKILL.md.
+   Write the cause note in <path that F take printed>, as root-cause/references/cause-note.md says. It is the only file that you write outside your worktree.
+   Do not hide the symptom: no empty catch, retry, delay or special case, unless the state that it handles can correctly exist.
+   Check it: node <skills folder>/root-cause/check.mjs <note> <run branch>.
+   If you cannot prove the cause, stop and say what you tried. If only a workaround is possible, say so in the note.
 
 1. Merge <run branch> into your branch.
 2. Write a test for the first criterion, and see it fail. Make it pass. Then the next criterion.
@@ -52,6 +57,11 @@ The project checks passed already. Do not trust the report of the builder: look 
 
 accept: for each acceptance criterion, run or read what proves it. Say pass or fail, and what you saw.
 Would the test fail if the behaviour was wrong? A criterion with no proof fails.
+<cause, for a fix or a second or third try:> Read <cause note> and <log of the old code>. Run its reproduction yourself.
+   Is this the first wrong place, or only where the failure shows? Does the proof rule out the other causes?
+   Does the new test fail on the old code because of this cause, and not because of a missing file or name?
+   Start the same cause in a different way. If it still fails, the fix is at the symptom.
+   Is each of these signs for a state that can correctly exist: <signs from F built>? A cause that you cannot confirm is a fail.
 <review, if it is on:> Look for bugs, missing error cases, security problems, code outside the ticket,
 tests that now accept more than before,
 and breaks of the rules in <skills folder>/design-pattern-tan-pocock/SKILL.md that apply to these files.
@@ -59,7 +69,7 @@ and breaks of the rules in <skills folder>/design-pattern-tan-pocock/SKILL.md th
 Fail the ticket only for something that you can show: a failed run, a wrong result, a line with its effect.
 Taste is a note, not a failure.
 
-Return: accept pass or fail, with one line for each criterion / review pass or fail / for each problem: file, what happens, how to see it / notes.
+Return: accept pass or fail, with one line for each criterion / cause pass or fail, with what you ran / review pass or fail / for each problem: file, what happens, how to see it / notes.
 ```
 
 ## Final review brief

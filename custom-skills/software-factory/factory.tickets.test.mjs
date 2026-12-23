@@ -37,7 +37,7 @@ test('a plan with a circle, an unknown blocker or no acceptance criterion is ref
   assert.match(p.plan(['a', 'c'], ['b', 'a'], ['c', 'b']).text, /a -> c -> b -> a/)
   assert.match(p.plan(['a', 'zz']).text, /"zz", which does not exist/)
   writeFileSync(p.files('tickets', 'a.md'), '# a')
-  p.no(/no acceptance criterion/, 'plan', p.json('plan.json', [{ id: 'a', title: 'A', blockedBy: [] }]))
+  p.no(/no acceptance criterion/, 'plan', p.json('plan.json', [{ id: 'a', title: 'A', kind: 'feature', blockedBy: [] }]))
 })
 
 test('a ticket starts only when its blockers are done and a builder place is free', (t) => {

@@ -1,11 +1,11 @@
 ---
 name: design-pattern-tan-pocock
-description: One entry point for the Tan and Pocock engineering rules. It loads comment-rules, test-rules, react-state, ts-types, module-design, ste-writing, domain-modeling and grilling as the task needs them, and asks whether to create or use a project verify-<app> skill. Use when the user asks for this pattern by name, or for a whole feature, refactor or review that spans code, tests, types, state, comments and docs.
+description: One entry point for the Tan and Pocock engineering rules. It loads comment-rules, test-rules, root-cause, react-state, ts-types, module-design, ste-writing, domain-modeling and grilling as the task needs them, and asks whether to create or use a project verify-<app> skill. Use when the user asks for this pattern by name, or for a whole feature, refactor or review that spans code, tests, types, state, comments and docs.
 ---
 
 # Design pattern: Tan and Pocock
 
-This skill collects eight skills. Do not copy their rules here. Read the ones the task needs, then apply them together.
+This skill collects nine skills. Do not copy their rules here. Read the ones the task needs, then apply them together.
 
 ## 1. Load the skills
 
@@ -15,6 +15,7 @@ Read each skill that matches the task. Use the Skill tool by name, or read the f
 |---|---|---|
 | `module-design` | `~/.claude/skills/module-design/SKILL.md` | adds or changes a module, API, boundary or refactor. **Always load for new features.** |
 | `test-rules` | `~/.claude/skills/test-rules/SKILL.md` | adds, changes or reviews tests, or fixes a bug |
+| `root-cause` | `~/.claude/skills/root-cause/SKILL.md` | fixes a bug, a failed test or a slow part, or tries again after a fix that did not work |
 | `ts-types` | `~/.claude/skills/ts-types/SKILL.md` | touches `.ts` or `.tsx` files |
 | `react-state` | `~/.claude/skills/react-state/SKILL.md` | touches React components, hooks, `useState`, `useReducer` or `useEffect` |
 | `comment-rules` | `~/.claude/skills/comment-rules/SKILL.md` | writes or reviews comments or docstrings. **Always load when you write code.** |
@@ -22,7 +23,7 @@ Read each skill that matches the task. Use the Skill tool by name, or read the f
 | `domain-modeling` | `~/.claude/skills/domain-modeling/SKILL.md` | names a domain concept, meets a term with two meanings, or makes a decision that is hard to undo |
 | `grilling` | `~/.claude/skills/grilling/SKILL.md` | starts from a vague plan, or has decisions that only the user can make |
 
-If the user says "all", or names this skill for a full review, load all eight.
+If the user says "all", or names this skill for a full review, load all nine.
 
 ## 1a. Verification skill: always ask first
 
@@ -39,7 +40,7 @@ Never create or run a verification skill without a yes. Always create it in proj
 1. **Design** (`module-design`): name the modules and interfaces, where data enters and is parsed, and the pure core. Apply the deletion test to each new module or parameter.
 2. **Types** (`ts-types`): model states as discriminated unions. Parse at the boundary.
 3. **State** (`react-state`): put UI decisions in a reducer. Events are facts. Effects are data. `useEffect` only bridges to the outside world.
-4. **Tests** (`test-rules`): test through the interface. For a bug, show a failing test first, then fix it.
+4. **Tests** (`test-rules`): test through the interface. For a bug, prove the cause (`root-cause`), show a failing test, then fix the cause.
 5. **Comments** (`comment-rules`): one line, behavior only, only where code cannot say it. Turn lasting rules into checks.
 6. **Docs** (`ste-writing`): STE sentences and steps.
 7. **Prove it** (`module-design` rule 12): run the real feature, and read the real values. If the user chose a `verify-<app>` skill in step 1a, drive the changed features with it and keep its evidence.

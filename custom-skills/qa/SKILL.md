@@ -87,7 +87,10 @@ Do this yourself for each failure, also for one that a subagent or the user repo
    | It happens again, but nothing says what is correct. | Put it in the question list for the review. |
    | It does not happen again. | Put it in the report under "Not reproduced", with the number of tries. Do not write a ticket. |
 
-3. Look in the source for the cause. Put symptoms in one ticket only if you proved that they have one cause. If not, write one ticket for each wrong behavior.
+3. Look for the cause. Follow steps 1 to 3 of `../root-cause/SKILL.md`, and stop there. **QA finds a cause. It does not fix it.** Do not change product code for a test: read the source, the logs and the values in the running app.
+   - Record **proven** or **not proven**, with the proof or with what you tried. "Not proven" is a correct result. Do not spend more time on the cause than on the test of the next feature.
+   - Put symptoms in one ticket only if you proved that they have one cause. If not, write one ticket for each wrong behavior.
+   - The ticket still describes the behavior. The cause goes in the session report.
 
 After the last run, clean up each instance that this session started. Confirm that the evidence still exists.
 
@@ -114,6 +117,8 @@ Send nothing before that yes. Then send only what the user approved. If a call f
 
 Write `report.md` in `.claude/skills/verify-<app>/qa/<YYYY-MM-DD>-<target>/`, as `references/ticket-format.md` says. If the folder exists, add `-2` to the name. Local tickets go in the same folder.
 
+With Node 18+, check the causes: `node <root-cause folder>/check.mjs --qa <report.md>`. Correct what it finds.
+
 Give each feature one verdict:
 
 - **fail:** it has one or more proven bugs. Name the blocked cases too.
@@ -130,7 +135,7 @@ A retest needs the verification skill. It does not need a current map.
 
 1. Read the ticket from the tracker or the local file. If it has no steps or no acceptance criteria, tell the user, and ask what "fixed" means.
 2. Confirm that the instance runs the code that has the fix. Record the commit.
-3. Repeat the steps, and check each acceptance criterion. Then test the behavior next to it, because a fix can break it.
+3. Repeat the steps, and check each acceptance criterion. Then test the behavior next to it, because a fix can break it. If the session report has a proven cause, also start that cause in a different way. If it still fails, the fix is only at the symptom: say so in the comment.
 4. Give each criterion **pass**, **fail** or **blocked**. The ticket passes only if every criterion passes.
 5. Draft a comment with the commit, the results and the evidence. If the ticket passed, offer to close it. If it failed and is closed, offer to reopen it.
 6. Ask for a yes before you change the ticket. For a local ticket, change its **Status** line and add the result.

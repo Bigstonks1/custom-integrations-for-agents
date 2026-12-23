@@ -74,7 +74,7 @@ test('a ticket that touches what the settings protect stops until the user allow
   p.ok('start', 'r2', '--idea', 'x', '--base', 'main', '--confirm', code)
   const files = (...x) => join(p.dir, '.factory', 'runs', 'r2', ...x), tree = join(p.dir, '.factory', 'worktrees', 'r2', 'a')
   writeFileSync(files('tickets', 'a.md'), '- [ ] It works.\n')
-  p.ok('plan', p.json('plan.json', [{ id: 'a', title: 'A', blockedBy: [] }]))
+  p.ok('plan', p.json('plan.json', [{ id: 'a', title: 'A', kind: 'feature', blockedBy: [] }]))
   p.ok('take', 'a', '--builder', 'bob')
   mkdirSync(join(tree, '.github'))
   writeFileSync(join(tree, '.github', 'ci.yml'), 'on: push')

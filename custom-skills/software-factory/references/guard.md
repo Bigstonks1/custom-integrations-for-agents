@@ -33,6 +33,21 @@ It acts only in a session that used `factory.mjs`, and only while a run is activ
 
 `F gate` finds code that reached the run branch without a ticket.
 
+## What the cause check finds
+
+This check runs for each ticket of the kind `fix`, and for each ticket that failed before. No setting turns it off.
+
+| Step | What must be true |
+|---|---|
+| `F built` | The cause note is complete, names a file that exists, and has no guess such as "probably". It names each new empty `catch`, retry, delay and time limit. |
+| `F built` | A workaround has the permission of the user, as `guard.workarounds` says. |
+| `F test` | For a `fix`: the new tests **fail on the old code**, and pass on the new code. A test that passes on both costs a try. |
+| `F merge` | A different agent confirmed the cause. |
+
+If no test can catch the bug, the note says why. The report then names the ticket.
+
+The script proves that the test sees the change. It cannot prove that the stated cause is the true one. The checker does that. It can also miss a guard that is written in an unusual way.
+
 ## What the writing rules find
 
 `writing.mjs` checks the text that a person reads. It uses `check.mjs` of `ste-writing` and of `comment-rules`.

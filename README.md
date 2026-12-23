@@ -35,8 +35,9 @@ To update, run `git pull` in the clone and copy the folders again.
 | pinpoint | User-invoked only (`/pinpoint <area>`). Zooms in on one part of the feature map |
 | qa | User-invoked only (`/qa <area>`, `diff`, `full` or `retest <ticket>`). Finds bugs in the running app and writes tickets. Uses the `verify-<app>` skill and the feature map |
 | react-state | |
+| root-cause | Find and prove the cause of a bug, then fix the cause and not the symptom. Has a script that checks a cause note (Node 18+, git) |
 | self-improve | User-invoked only (`/self-improve`). Finds lessons in a session and edits skills or project checks, with a log, undo and redo. Optional hook. Has a script (Node 18+) |
-| software-factory | User-invoked only (`/software-factory <idea>`). From an idea to a branch, a pull request or a merge. Uses ab-test, qa and self-improve. Needs the scripts of ste-writing and comment-rules. A settings file and an optional guard hook keep the agents inside your limits. Has a script (Node 18+, git) |
+| software-factory | User-invoked only (`/software-factory <idea>`). From an idea to a branch, a pull request or a merge. Uses ab-test, qa and self-improve. Needs the scripts of root-cause, ste-writing and comment-rules. A settings file and an optional guard hook keep the agents inside your limits. Has a script (Node 18+, git) |
 | ste-writing | Has a script that counts words and finds words to avoid (Node 18+) |
 | test-rules | |
 | ts-types | |
@@ -47,7 +48,7 @@ To update, run `git pull` in the clone and copy the folders again.
 ## Test the scripts
 
 ```sh
-node --test custom-skills/self-improve/improve.test.mjs custom-skills/software-factory/factory.tickets.test.mjs custom-skills/software-factory/factory.merge.test.mjs custom-skills/software-factory/factory.stages.test.mjs custom-skills/software-factory/guard.test.mjs custom-skills/software-factory/writing.test.mjs
+node --test custom-skills/self-improve/improve.test.mjs custom-skills/software-factory/factory.tickets.test.mjs custom-skills/software-factory/factory.merge.test.mjs custom-skills/software-factory/factory.stages.test.mjs custom-skills/software-factory/guard.test.mjs custom-skills/software-factory/writing.test.mjs custom-skills/software-factory/cause.test.mjs
 ```
 
 The tests use temporary folders. They do not start Claude, and they do not change `~/.claude`. They take about two minutes on Windows.

@@ -17,6 +17,7 @@ The script holds these rules, so you do not have to count or remember:
 - Too many failed tries (3, if the user did not change it) park a ticket. Tickets that do not depend on it continue.
 - A ticket that changes a protected file, deletes or skips a test, or adds a dependency stops until the user allows it.
 - Code reaches the run branch only through `F merge`.
+- A fix needs a proven cause: a cause note, a test that fails on the old code, and a different agent that checks the cause. A workaround stops until the user allows it.
 - The builder of a ticket cannot check it. A check is for one commit only.
 - The script runs the project checks itself, before and after each merge into the run branch. It undoes a merge that breaks them.
 - A run cannot end while a stage that is on has no result, or an approval is missing.
@@ -76,12 +77,13 @@ First design what the tickets share. Follow `../module-design/SKILL.md` for each
 Then split the spec into tickets. Write `.factory/runs/<run>/tickets/<id>.md` for each one, as [`references/briefs.md`](references/briefs.md) says. Then write `plan.json`, and run `F plan <file>`:
 
 ```json
-[{ "id": "01-notes-list", "title": "A user sees the saved notes", "blockedBy": [] },
- { "id": "02-search", "title": "A user finds a note by a word", "blockedBy": ["01-notes-list"] }]
+[{ "id": "01-notes-list", "title": "A user sees the saved notes", "kind": "feature", "blockedBy": [] },
+ { "id": "02-search", "title": "A user finds a note by a word", "kind": "feature", "blockedBy": ["01-notes-list"] }]
 ```
 
 - Each ticket is a thin slice through all the layers, and can be checked alone. One agent can finish it in one context.
 - A ticket is blocked only by a ticket that it cannot work without. Two tickets that change the same files also need an order.
+- `kind` is `fix` for a ticket that corrects wrong behaviour, and `feature` for all others. Each bug that a stage finds later is a `fix`.
 - In a new project, ticket 01 makes the app start and the checks pass.
 
 If a ticket needs a protected file or a new package, say so when you show the plan. After a yes: `F allow <id> <file> --answer "<words>"`.
@@ -95,17 +97,17 @@ If the plan needs approval, show the tickets, and then run `F approve plan --ans
 Repeat until `F ready` names no ticket and nobody builds:
 
 1. **Take.** For each ready ticket: `F take <id> --builder <name>`. It prints the worktree, the branch and the last failure. Start a subagent with the builder brief from `references/briefs.md`. Start all free places at the same time. Do not use `isolation: "worktree"`: that worktree starts from the default branch, not from the run branch.
-2. **Lock.** When the builder reports: `F built <id>`. If the writing rules refuse a text, send the list back to the same builder. If it could not finish: `F fail <id> --reason "<why>"`.
+2. **Lock.** When the builder reports: `F built <id>`. If the writing rules refuse a text, send the list back to the same builder. Do the same if it refuses the cause note. The builder has the facts, so do not write the note yourself. If it could not finish: `F fail <id> --reason "<why>"`.
 3. **Test.** `F test <id>`. Run it in the background if the checks are slow.
 4. **Check.** Give a different agent the checker brief. Then record what it found:
    ```
    F check <id> --by <name> --kind accept,review --pass --evidence "<what it saw>"
    F check <id> --by <name> --kind review --fail "<reason that the next builder can use>"
    ```
-   `accept` (each acceptance criterion is true) always runs. `review` (the code is good) runs if review is on. Open the changed files yourself for a sample of the claims.
+   `accept` (each acceptance criterion is true) always runs. `cause` (the cause is true, and the fix removes it) runs for each `fix`, and for each ticket that failed before. Give the checker the cause note, the log of the old code, and the list of signs from `F built`. `review` (the code is good) runs if review is on. Open the changed files yourself for a sample of the claims.
 5. **Merge.** `F merge <id>`. After a conflict, the builder merges the run branch into its branch, and the ticket goes back to 2.
 
-A failed ticket gets a new builder with the reason. If two tries fail for the same reason, do not send the same brief again: read the code yourself, correct the ticket or split it, or give the builder a different approach.
+A failed ticket gets a new builder with the reason. That reason is a symptom. The builder must find the cause before it changes the code, as `../root-cause/SKILL.md` says. If two tries fail for the same reason, do not send the same brief again. Read the code and the cause notes yourself. Then correct the ticket, split it, or give the builder a different approach.
 
 If the user must do something for one ticket (a key, an account, a decision that `spec.md` does not have), run `F park <id> --reason "<what you need>"`, and continue with the others.
 
@@ -120,7 +122,9 @@ Do the stages that are on, in this order. Record each one with `F stage <name> -
    - **Then the hidden scenarios:** give a new agent the tester brief. If one fails, write a ticket that describes the wrong behaviour, and do not copy the scenario into it. After the fix, run all of them again, at most 2 rounds. Never change a scenario to make it pass. If one is wrong, record `fail`, and tell the user why.
 3. **selfImprove:** read `../self-improve/SKILL.md`, and follow "In a software-factory run".
 
-A problem becomes a new ticket: `F plan <file>`, then step 5. Do the stage again after it. Do at most 3 rounds. Then record `fail` with what is left. If code lands after verify, check again what it can affect, and record verify again.
+A problem becomes a new ticket of the kind `fix`: `F plan <file>`, then step 5. Describe the symptom in it. If a stage also found a cause, give it to the builder as an idea to test.
+
+Do the stage again after it. Do at most 3 rounds. Then record `fail` with what is left. If code lands after verify, check again what it can affect, and record verify again.
 
 ## 7. Report and deliver
 

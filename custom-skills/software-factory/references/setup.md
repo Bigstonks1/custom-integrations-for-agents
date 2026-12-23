@@ -71,16 +71,17 @@ If ab-test is on, always add `design` to `approvals`. Tell the user: "I also sto
 | Which files must a ticket not change without you? | `guard.protectedFiles` | The files that you found, by name. |
 | How far can the run go? | `limits` | 3 tries for each ticket, and 12 tickets |
 
-**Screen 5: text and diagrams**
+**Screen 5: text, workarounds and diagrams**
 
 | Question | Setting | Options |
 |---|---|---|
 | What happens when a text breaks the writing rules? | `writing` | Stop the step until it is correct (`block`, recommended) / Continue, and list it in the report (`warn`) / No check (`off`) |
+| A bug has a cause that a ticket cannot correct. Can I use a workaround? | `guard.workarounds` | Ask me, and park the ticket if I am away (`ask`, recommended) / Yes, and list it in the report (`allow`) / No (`block`) |
 | How do I draw the diagrams? | `diagrams` | The options of the `diagramming` skill (`text`, `mermaid`, `excalidraw`, `drawio`), or none (`off`) |
 
 Name what the rules cover: the spec, tickets, commit messages, code comments, Markdown and the pull request. Recommend `warn` if the project writes its docs in a language other than English. If the project has its own style for commits, the builders follow it, and the length of the title still counts.
 
-These are fixed, and no setting removes them. Tell the user: `.claude/`, `.factory/` and `.env` are protected. A deleted or skipped test stops a ticket. Nobody skips git hooks or forces a push. If the user names a command that must never run, put it in `guard.blockedCommands`.
+These are fixed, and no setting removes them. Tell the user: `.claude/`, `.factory/` and `.env` are protected. A deleted or skipped test stops a ticket. A fix needs a proven cause. Nobody skips git hooks or forces a push. If the user names a command that must never run, put it in `guard.blockedCommands`.
 
 [`guard.md`](guard.md) says what the guard does and what it cannot do.
 
@@ -100,7 +101,8 @@ Write the settings to a temporary file, then run `F settings save <file>`:
     "hook": true,
     "protectedFiles": [".github/**", "eslint.config.*", "tsconfig*.json"],
     "blockedCommands": ["npm publish"],
-    "newDependencies": "ask"
+    "newDependencies": "ask",
+    "workarounds": "ask"
   },
   "writing": "block", "diagrams": "text",
   "checks": ["npm test", "npm run lint"], "prepare": "npm ci"

@@ -18,7 +18,7 @@ export const DEPENDENCY_CHOICES = ['allow', 'ask', 'block']
 // No setting can remove these.
 const ALWAYS_PROTECTED = ['.claude/**', '.factory/**', '.git/**', '.env', '.env.*']
 const MANIFESTS = /^(package\.json|requirements[\w.-]*\.txt|pyproject\.toml|Cargo\.toml|go\.mod|Gemfile|composer\.json)$/
-const TEST_FILE = /(^|\/)(__tests__|tests?|spec|e2e)\/|[._-](test|spec)\.\w+$|(^|\/)test_[^/]+\.py$/i
+export const TEST_FILE = /(^|\/)(__tests__|tests?|spec|e2e)\/|[._-](test|spec)\.\w+$|(^|\/)test_[^/]+\.py$/i
 const CHECK_TURNED_OFF = /\b(it|test|describe|suite)\.(skip|only|todo)\b|\bx(it|describe)\s*\(|@pytest\.mark\.(skip|xfail)|@unittest\.skip|\beslint-disable|@ts-(ignore|nocheck)|#\s*noqa|#\s*type:\s*ignore|#\[ignore\]/
 
 // ---------- paths ----------

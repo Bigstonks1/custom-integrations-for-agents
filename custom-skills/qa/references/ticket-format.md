@@ -85,7 +85,10 @@ Commit: `<short sha>`. <Add "With uncommitted changes." if true.> Harness: `veri
 <What the testers tried outside the plan.>
 
 ## Causes
-<For each ticket: the proven cause with its file and line, or "not proven".>
+| Ticket | Status | Cause | Proof |
+|---|---|---|---|
+| <ticket> | proven | `<file>:<line>` <what it does wrong> | <what you saw that proves it> |
+| <ticket> | not proven | <the best idea, or empty> | <what you tried> |
 
 ## Not reproduced
 <What was seen, the steps, the number of tries, and the evidence path.>

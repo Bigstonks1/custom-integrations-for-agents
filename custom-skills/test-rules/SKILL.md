@@ -72,11 +72,11 @@ Mock only at system boundaries: external APIs, time, randomness, and the file sy
 
 Use it when the request asks for a test, or the bug has a cheap, obvious test path. Skip it when the only test would need broad harness setup, brittle mocks, slow infrastructure or production-only state. Then use the nearest real check (a script, a reproduction command, browser automation) and say so.
 
-1. State the intended behavior, the current behavior and the smallest reproduction.
+1. State the intended behavior, the current behavior and the smallest reproduction. Prove the cause first (the `root-cause` skill).
 2. Pick the narrowest existing test layer for that code path.
 3. Write one focused test that encodes the intended behavior.
 4. Run it. It must fail **for the intended reason**. If not, fix the test first.
-5. Make the smallest production change.
+5. Make the smallest production change that removes the cause, not only the symptom.
 6. Run it again, then the nearby tests.
 
 For new features: agree the interface ("seams") with the user first, then do one vertical slice at a time, red then green. Do not write all tests first.

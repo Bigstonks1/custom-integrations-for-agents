@@ -13,6 +13,10 @@ Read the full transcript, also the parts before a summary. Look for:
 - A skill that fits the task did not start.
 - A check did not run, or ran on the wrong thing, and a mistake got through.
 
+In a factory run, also read the cause notes: `.factory/runs/<run>/evidence/cause-*.md`. The same cause in two tickets is a strong signal.
+
+For a mistake that got through, ask two questions: what made it, and which check did not stop it. The second one often gives the better lesson.
+
 Write each one as: what happened, what it cost, what the next session must do.
 
 ## 2. Filter

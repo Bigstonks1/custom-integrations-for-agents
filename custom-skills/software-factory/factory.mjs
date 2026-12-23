@@ -7,15 +7,17 @@
 //                                             the hook that checks each tool call during a run
 //   start <run> --idea <text> --base <branch> --confirm <code>
 //   status                                    the run, its tickets and the next step
-//   plan <tickets.json>                       add tickets: [{ "id", "title", "blockedBy": [] }]
+//   plan <tickets.json>                       add tickets: [{ "id", "title", "kind": "feature"|"fix", "blockedBy": [] }]
 //   approve plan|design|scenarios|finish|incomplete --answer <the user's words>
 //   allow <ticket> <file or glob> --answer <the user's words>
 //                                             let one ticket change a protected file or add a dependency
+//   allow <ticket> workaround --answer <the user's words>
+//                                             let one ticket hide a symptom, because its cause stays
 //   ready                                     tickets that can start now
 //   take <ticket> --builder <name>            make the worktree and branch for one try
 //   built <ticket>                            the builder committed: lock that commit for the checks
 //   test <ticket>                             run the project checks on it
-//   check <ticket> --by <name> --kind accept,review (--pass | --fail <reason>) --evidence <text>
+//   check <ticket> --by <name> --kind accept,cause,review (--pass | --fail <reason>) --evidence <text>
 //   fail <ticket> --reason <text>             the builder could not finish: counts as a try
 //   release <ticket> --reason <text>          the builder stopped for an outside cause: not a try
 //   merge <ticket>                            merge into the run branch, and run the checks again
@@ -32,7 +34,9 @@ import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, 
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { drawPlan } from './plan-map.mjs'
-import { DEPENDENCY_CHOICES, diffProblems, globMatch, GUARD, isRunNote, MATCHER, sessionsDir } from './guard.mjs'
+import { hidingSigns, noteProblems, readNote } from '../root-cause/check.mjs'
+import { addedLines } from '../comment-rules/check.mjs'
+import { DEPENDENCY_CHOICES, diffProblems, globMatch, GUARD, isRunNote, MATCHER, sessionsDir, TEST_FILE } from './guard.mjs'
 import { changeProblems, prProblems, prTemplate, readLivePr, samePr, textProblems, WRITING } from './writing.mjs'
 
 const SWITCHES = { grilling: 'Grilling', abTest: 'A/B test of design questions', review: 'Code review', verify: 'Verify and QA', selfImprove: 'Self-improve' }
@@ -40,6 +44,7 @@ const GRILLING_MODES = ['off', 'plain', 'docs']
 const DIAGRAMS = ['text', 'mermaid', 'excalidraw', 'drawio', 'off']
 const IMPROVE_MODES = ['off', 'propose', 'ask', 'edit']
 const APPROVALS = ['plan', 'design', 'finish']
+const KINDS = ['feature', 'fix']
 const ENDS = ['branch', 'pull-request', 'merged']
 const NAME = /^[a-z0-9][a-z0-9-]{0,40}$/
 
@@ -61,12 +66,12 @@ function settingsProblems(s) {
   const [stages, limits, guard] = ['stages', 'limits', 'guard'].map((k) => (s[k] && typeof s[k] === 'object' ? s[k] : {}))
   onlyKnown(stages, Object.keys(SWITCHES), 'stages.')
   onlyKnown(limits, ['triesPerTicket', 'maxTickets'], 'limits.')
-  onlyKnown(guard, ['hook', 'protectedFiles', 'blockedCommands', 'newDependencies'], 'guard.')
+  onlyKnown(guard, ['hook', 'protectedFiles', 'blockedCommands', 'newDependencies', 'workarounds'], 'guard.')
   for (const key of ['abTest', 'review', 'verify']) if (typeof stages[key] !== 'boolean') problems.push(`"stages.${key}" must be true or false.`)
   for (const [key, most] of [['triesPerTicket', 10], ['maxTickets', 100]]) if (!Number.isInteger(limits[key]) || limits[key] < 1 || limits[key] > most) problems.push(`"limits.${key}" must be a whole number from 1 to ${most}.`)
   if (typeof guard.hook !== 'boolean') problems.push('"guard.hook" must be true or false.')
   for (const key of ['protectedFiles', 'blockedCommands']) if (!Array.isArray(guard[key]) || guard[key].some((x) => typeof x !== 'string' || !x.trim())) problems.push(`"guard.${key}" must be a list of texts. Use [] for none.`)
-  if (!DEPENDENCY_CHOICES.includes(guard.newDependencies)) problems.push(`"guard.newDependencies" must be one of: ${DEPENDENCY_CHOICES.join(', ')}.`)
+  for (const key of ['newDependencies', 'workarounds']) if (!DEPENDENCY_CHOICES.includes(guard[key])) problems.push(`"guard.${key}" must be one of: ${DEPENDENCY_CHOICES.join(', ')}.`)
   if (stages.abTest && Array.isArray(s.approvals) && !s.approvals.includes('design')) problems.push('ab-test is on, so "approvals" must have "design": the user always picks the design.')
   for (const [name, value, choices] of [['stages.grilling', stages.grilling, GRILLING_MODES], ['writing', s.writing, WRITING], ['diagrams', s.diagrams, DIAGRAMS]]) if (!choices.includes(value)) problems.push(`"${name}" must be one of: ${choices.join(', ')}.`)
   if (!IMPROVE_MODES.includes(stages.selfImprove)) problems.push(`"stages.selfImprove" must be one of: ${IMPROVE_MODES.join(', ')}.`)
@@ -93,6 +98,7 @@ function planProblems(existing, added) {
     else if (byId.has(t.id)) problems.push(`Ticket "${t.id}" exists two times. Give each ticket its own id.`)
     else byId.set(t.id, t)
     if (typeof t?.title !== 'string' || !t.title.trim()) problems.push(`Ticket "${t?.id}" has no title.`)
+    if (!KINDS.includes(t?.kind)) problems.push(`Ticket "${t?.id}" needs "kind": "fix" if it corrects wrong behaviour, or "feature" if it adds or changes behaviour.`)
     if (!Array.isArray(t?.blockedBy)) problems.push(`Ticket "${t?.id}" needs "blockedBy". Use [] if nothing blocks it.`)
   }
   for (const t of byId.values()) for (const b of t.blockedBy ?? []) if (!byId.has(b)) problems.push(`Ticket "${t.id}" is blocked by "${b}", which does not exist. Add it, or remove the link.`)
@@ -121,8 +127,9 @@ function stuckTickets(tickets) {
   return tickets.filter((t) => t.state === 'todo' && blocked(t))
 }
 
-const checkKinds = (settings) => ['tests', 'accept', ...(settings.stages.review ? ['review'] : [])]
-const missingChecks = (run, t) => checkKinds(run.settings).filter((k) => !t.checks[k])
+// A bug, and each new try after a failure, needs a proven cause before its fix counts.
+const needsCause = (t) => t.kind === 'fix' || t.failures.length > 0
+const missingChecks = (run, t) => ['tests', 'accept', ...(needsCause(t) ? ['cause'] : []), ...(run.settings.stages.review ? ['review'] : [])].filter((k) => !t.checks[k])
 const needsPlanApproval = (run, t) => run.settings.approvals.includes('plan') && !(run.approvals.plan?.tickets ?? []).includes(t.id)
 
 function countTry(run, t, kind, by, reason) {
@@ -134,7 +141,7 @@ function countTry(run, t, kind, by, reason) {
   t.state = t.tries >= most ? 'parked' : 'todo'
   if (t.state === 'parked') t.reason = `${most} tries failed. Last: ${kind}: ${reason}`
   return t.state === 'parked'
-    ? `${t.id}: try ${t.tries} of ${most} failed. The ticket is parked. Continue with: ready`
+    ? `${t.id}: try ${t.tries} of ${most} failed. The ticket is parked. Read its cause notes: if each try found a different cause, the design is probably wrong. Say so in summary.md. Continue with: ready`
     : `${t.id}: try ${t.tries} of ${most} failed. Give the reason to the next builder: take ${t.id} --builder <name>`
 }
 
@@ -312,7 +319,7 @@ function checkWriting(run, problems, how) {
   return `\nWARNING: the writing rules find:\n${list}`
 }
 
-const noteProblems = (run, ...names) => names.map((n) => [n, runDir(run, n)]).filter(([, path]) => existsSync(path)).flatMap(([name, path]) => textProblems(name, readFileSync(path, 'utf8')))
+const runTextProblems = (run, ...names) => names.map((n) => [n, runDir(run, n)]).filter(([, path]) => existsSync(path)).flatMap(([name, path]) => textProblems(name, readFileSync(path, 'utf8')))
 
 const AMEND = 'The builder corrects the text and commits. For a message: git commit --amend, or git reset --soft to the start of the ticket and one new commit. This is not a failed try.'
 const ticketWriting = (run, t, commit) => changeProblems((...args) => must(root.path, ...args), run.branch, commit, (path) => t.allowed.some((g) => globMatch(g, path)))
@@ -326,6 +333,56 @@ function pullRequestProblems(run) {
   if (run.settings.writing === 'off') return []
   const notDone = run.tickets.filter((t) => t.state !== 'done').map((t) => t.id)
   return prProblems(readFileSync(file, 'utf8'), { template: prTemplate(runTree(run)), notDone })
+}
+
+// ---------- causes ----------
+
+const causeFile = (run, t) => runDir(run, 'evidence', `cause-${t.id}-try${t.failures.length + 1}.md`)
+const diffOf = (from, to, ...paths) => must(root.path, '-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-color', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', '-U0', from, to, ...paths)
+const testFiles = (from, to) => must(root.path, 'diff', '--no-renames', '--name-only', '--diff-filter=AM', '-z', from, to).split('\0').filter((f) => TEST_FILE.test(f))
+
+// Refuses a fix with no proven cause, a hidden workaround, and a bug with no test. Returns the facts for the checker.
+function checkCause(run, t, commit) {
+  const from = must(root.path, 'merge-base', run.branch, commit)
+  const signs = hidingSigns(addedLines(diffOf(from, commit)))
+  const seen = signs.map((s) => `${s.path}:${s.line} adds ${s.what}`)
+  if (!needsCause(t)) return { cause: null, signs: seen }
+  const file = causeFile(run, t)
+  const why = t.failures.length ? `its last try failed: ${t.failures.at(-1).reason}` : 'it is a bug'
+  const how = 'The builder writes it, as root-cause/references/cause-note.md says. This is not a failed try.'
+  if (!existsSync(file)) refuse(`Ticket "${t.id}" needs a cause note, because ${why}\nWrite ${file}. ${how}`)
+  const text = readFileSync(file, 'utf8')
+  const note = readNote(text)
+  const problems = noteProblems(text, signs)
+  const exists = (rev) => git(root.path, 'cat-file', '-e', `${rev}:${note.place.path}`).ok
+  if (note.place && !exists(from) && !exists(commit)) problems.push(`"Cause" names ${note.place.path}, which is not in the project. Use the path from the project folder`)
+  const tests = testFiles(from, commit)
+  if (t.kind === 'fix' && !note.noTest && !tests.some((f) => note.fields.Test?.includes(f))) problems.push('"Test" must name a test file that this ticket adds or changes. If no test can catch the bug, write "none:" and the reason')
+  if (problems.length) refuse(`The cause note of "${t.id}" is not complete:\n- ${problems.join('\n- ')}\nCorrect ${file}. ${how}`)
+  if (note.workaround && run.settings.guard.workarounds !== 'allow' && !t.allowed.includes('workaround')) {
+    refuse(`Ticket "${t.id}" is a workaround: ${note.fields.Fix}\n${run.settings.guard.workarounds === 'block' ? 'The settings do not allow one. Fix the cause, or park the ticket.' : `Fix the cause. If that is not possible, ask the user, then run: allow ${t.id} workaround --answer <words>. If the user is away, park the ticket.`}`)
+  }
+  return { cause: { file, text: note.fields.Cause, workaround: note.workaround ? note.fields.Fix : null, noTest: t.kind === 'fix' && note.noTest ? note.fields.Test : null }, signs: seen }
+}
+
+// Runs the project checks on the old code with only the new tests. They must fail there, or they do not catch the bug.
+function testsCatchBug(run, t, logFile) {
+  const from = must(root.path, 'merge-base', run.branch, t.commit)
+  const name = `${t.id}-before`
+  const path = treeOf(run, name)
+  const remove = () => { if (existsSync(path)) git(root.path, 'worktree', 'remove', '--force', path) }
+  remove()
+  must(root.path, 'worktree', 'prune')
+  must(root.path, 'worktree', 'add', '--detach', path, from)
+  try {
+    must(path, 'checkout', t.commit, '--', ...testFiles(from, t.commit).map((f) => `:(literal)${f}`))
+    const { prepare, checks } = run.settings
+    if (prepare) {
+      const ready = runCommands(path, [prepare], logFile)
+      if (!ready.ok) refuse(`The old code of "${t.id}" could not be prepared: ${ready.reason}`)
+    }
+    return !runCommands(path, checks, logFile).ok
+  } finally { remove() }
 }
 
 // ---------- guard ----------
@@ -409,6 +466,7 @@ const label = (s) => [
   `New dependencies: ${s.guard.newDependencies}`,
   `Writing rules (STE, comments, commits, pull request): ${s.writing}`,
   `Diagrams: ${s.diagrams}`,
+  `A fix that only hides a symptom: ${s.guard.workarounds}`,
   `Checks: ${s.checks.join(' ; ')}`,
   `Prepare a worktree with: ${s.prepare || 'nothing'}`,
 ].join('\n')
@@ -458,6 +516,7 @@ function reportText(run) {
     '## Tickets', '', row('Ticket', 'State', 'Failed tries', 'Tests', 'Acceptance', 'Review'), row('---', '---', '---', '---', '---', '---'),
     ...tickets.map((t) => row(`${t.id}: ${t.title}`, t.state, t.tries, pass(t, 'tests'), pass(t, 'accept'), pass(t, 'review'))), '',
     ...(left.length ? ['## Not done', '', ...left.map((t) => `- **${t.id}**: ${t.reason ?? `waits for ${t.blockedBy.join(', ')}`}`), ''] : []),
+    ...(tickets.some((t) => t.cause) ? ['## Causes', '', ...tickets.filter((t) => t.cause).map((t) => `- **${t.id}**: ${t.cause.text.replace(/\s*\n\s*/g, ' ')}${t.cause.workaround ? ` **WORKAROUND, the cause stays:** ${t.cause.workaround.replace(/\s*\n\s*/g, ' ')}` : ''}${t.cause.noTest ? ` **No test catches it:** ${t.cause.noTest}` : ''}`), ''] : []),
     ...(failures.length ? ['## Failed tries', '', ...failures, ''] : []),
     '## Stages', '', ...(Object.keys(stages).length ? Object.entries(stages).map(([k, s]) => `- ${SWITCHES[k]}: **${s.result}**${s.method === 'hand' ? ', **by hand**: there was no `verify-<app>` skill, so this proof is weaker' : ''}. ${s.evidence}`) : ['- None recorded.']), '',
     '## Guard', '',
@@ -573,8 +632,8 @@ const commands = {
         else if (!/^\s*- \[ \] \S/m.test(readFileSync(path, 'utf8'))) problems.push(`${path} has no acceptance criterion. Add lines that start with "- [ ] ".`)
       }
       if (problems.length) refuse(`The plan is not saved:\n- ${problems.join('\n- ')}`)
-      const warning = checkWriting(run, noteProblems(run, 'spec.md', ...added.map((t) => `tickets/${t.id}.md`)), 'Correct these files, then run plan again.')
-      for (const t of added) run.tickets.push({ id: t.id, title: t.title.trim(), blockedBy: t.blockedBy, state: 'todo', tries: 0, builder: null, commit: null, checks: {}, failures: [], allowed: [] })
+      const warning = checkWriting(run, runTextProblems(run, 'spec.md', ...added.map((t) => `tickets/${t.id}.md`)), 'Correct these files, then run plan again.')
+      for (const t of added) run.tickets.push({ id: t.id, title: t.title.trim(), kind: t.kind, blockedBy: t.blockedBy, state: 'todo', tries: 0, builder: null, commit: null, checks: {}, failures: [], allowed: [], cause: null })
       run.scenarios ??= scenariosHash(run)
       const map = run.settings.diagrams === 'off' ? '' : `\n\nMap for the user:\n${drawPlan(run.tickets, run.settings.diagrams)}\n`
       return `${added.length} tickets added.${map}${warning}\nNext: ${nextStep(run)}`
@@ -622,7 +681,7 @@ const commands = {
       Object.assign(t, { state: 'building', builder })
       const last = t.failures.at(-1)
       return [`${id}: try ${t.tries + 1} of ${maxTries(run)}, builder ${builder}.`, `Worktree: ${tree}`, `Branch: ${branchOf(run, t)}`, `Ticket: ${runDir(run, 'tickets', `${id}.md`)}`,
-        ...(run.settings.prepare ? [`Prepare: ${run.settings.prepare}`] : []), `Checks: ${run.settings.checks.join(' ; ')}`, ...(last ? [`Last failure (${last.kind}): ${last.reason}`] : [])].join('\n')
+        ...(run.settings.prepare ? [`Prepare: ${run.settings.prepare}`] : []), `Checks: ${run.settings.checks.join(' ; ')}`, ...(last ? [`Last failure (${last.kind}): ${last.reason}`] : []), ...(needsCause(t) ? [`Cause note, before the fix: ${causeFile(run, t)}`] : [])].join('\n')
     })
   },
 
@@ -635,8 +694,9 @@ const commands = {
       if (dirty) refuse(`The worktree has changes that are not committed. Commit or remove them:\n${dirty}`)
       if (Number(must(tree, 'rev-list', '--count', `${run.branch}..HEAD`)) === 0) refuse(`Branch ${branchOf(run, t)} has no new commit. If the builder could not finish, run: fail ${id} --reason <text>`)
       refuseGuardProblems(run, t, must(tree, 'rev-parse', 'HEAD'))
-      const warning = checkWriting(run, ticketWriting(run, t, must(tree, 'rev-parse', 'HEAD')), AMEND)
-      Object.assign(t, { state: 'built', commit: must(tree, 'rev-parse', 'HEAD'), checks: {} })
+      const { cause, signs } = checkCause(run, t, must(tree, 'rev-parse', 'HEAD'))
+      const warning = checkWriting(run, ticketWriting(run, t, must(tree, 'rev-parse', 'HEAD')), AMEND) + (signs.length ? `\nTell the checker to look at these. They can hide a failure:\n- ${signs.join('\n- ')}` : '')
+      Object.assign(t, { state: 'built', commit: must(tree, 'rev-parse', 'HEAD'), checks: {}, cause })
       return `${id} is built at ${t.commit.slice(0, 8)}. Next: test ${id}${warning}${checkoutWarning(run)}`
     })
   },
@@ -647,19 +707,23 @@ const commands = {
     sameCommit(run, t)
     const log = runDir(run, 'logs', `${id}-try${t.tries + 1}.log`)
     const result = runCommands(treeOf(run, t.id), projectChecks(run), log)
+    const before = log.replace(/\.log$/, '-old-code.log')
+    const tested = result.ok && t.kind === 'fix' && !t.cause.noTest
+    const catches = !tested || testsCatchBug(run, t, before)
     return change((fresh) => {
       const f = ticketOf(fresh, id)
       if (f.commit !== t.commit) refuse(`Ticket "${id}" changed during the test. Run: status`)
+      if (!catches) return countTry(fresh, f, 'tests', 'factory.mjs', 'The new tests also pass on the old code, so they do not catch the bug. Write a test that fails because of the cause.')
       if (!result.ok) return `${countTry(fresh, f, 'tests', 'factory.mjs', result.reason)}\n\n${result.tail}`
       f.checks.tests = { by: 'factory.mjs', evidence: log }
-      return `${id}: the project checks pass. Next: ${nextStep(fresh)}`
+      return `${id}: the project checks pass.${tested ? ` The new tests fail on the old code. The checker reads ${before}, to see that they fail because of the bug.` : ''} Next: ${nextStep(fresh)}`
     })
   },
 
   check([id], o) {
     const by = requireText(o.by, '--by <name of the checker>')
     const kinds = (o.kind ?? 'accept').split(',').map((k) => k.trim())
-    if (kinds.some((k) => !['accept', 'review'].includes(k))) refuse('Use --kind accept, --kind review, or --kind accept,review. The command "test" records the tests.')
+    if (kinds.some((k) => !['accept', 'cause', 'review'].includes(k))) refuse('Use --kind with accept, cause and review, for example --kind accept,review. The command "test" records the tests.')
     if (Boolean(o.pass) === (o.fail !== undefined)) refuse('Use one of these: --pass, or --fail <reason>.')
     return change((run) => {
       const t = ticketOf(run, id)
@@ -775,7 +839,7 @@ const commands = {
   report() {
     return change((run) => {
       if (run.settings.diagrams !== 'off' && !existsSync(runDir(run, 'map.md'))) refuse(`Write ${runDir(run, 'map.md')} first: a diagram of what was built, or a link to its file. SKILL.md, step 7, says how.`)
-      const warning = checkWriting(run, noteProblems(run, 'summary.md', 'map.md'), 'Correct the text, then run report again.') + checkoutWarning(run)
+      const warning = checkWriting(run, runTextProblems(run, 'summary.md', 'map.md'), 'Correct the text, then run report again.') + checkoutWarning(run)
       return `${writeReport(run)}\nNext: ${needsPr(run) ? 'write pr.md, then ' : ''}gate${warning}`
     })
   },

@@ -42,10 +42,9 @@ function commentOf(line, path) {
   return null
 }
 
-// Reads a "git diff -U0" text. Returns { errors, hints }: lists of { path, line, what, text }.
-export function commentProblems(diff) {
-  const errors = []
-  const hints = []
+// Reads a "git diff -U0" text. Returns the lines that it adds: [{ path, line, text }].
+export function addedLines(diff) {
+  const lines = []
   let path = ''
   let line = 0
   let left = 0
@@ -59,9 +58,19 @@ export function commentProblems(diff) {
     }
     if (row[0] !== '+') continue
     left -= 1
-    const comment = commentOf(row.slice(1), path)
-    const at = { path, line: line++, text: comment?.text.slice(0, 80) }
+    lines.push({ path, line: line++, text: row.slice(1) })
+  }
+  return lines
+}
+
+// Returns { errors, hints }: lists of { path, line, what, text }.
+export function commentProblems(diff) {
+  const errors = []
+  const hints = []
+  for (const { path, line, text } of addedLines(diff)) {
+    const comment = commentOf(text, path)
     if (!comment?.text) continue
+    const at = { path, line, text: comment.text.slice(0, 80) }
     for (const [breaks, what] of RULES) if (breaks(comment.text)) errors.push({ ...at, what })
     if (!comment.doc && CODE.test(comment.text)) errors.push({ ...at, what: 'code in a comment: delete it, git keeps it' })
     for (const [pattern, what] of HINTS) if (pattern.test(comment.text)) hints.push({ ...at, what })

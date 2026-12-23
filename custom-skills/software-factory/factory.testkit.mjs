@@ -10,9 +10,11 @@ export const SCRIPT = fileURLToPath(new URL('./factory.mjs', import.meta.url))
 export const ALONE = {
   stages: { grilling: 'off', abTest: false, review: false, verify: false, selfImprove: 'off' },
   approvals: [], end: 'branch', subagents: { build: 2, check: 1 }, limits: { triesPerTicket: 3, maxTickets: 12 },
-  guard: { hook: false, protectedFiles: ['.github/**', 'eslint.config.*'], blockedCommands: ['npm publish'], newDependencies: 'ask' },
+  guard: { hook: false, protectedFiles: ['.github/**', 'eslint.config.*'], blockedCommands: ['npm publish'], newDependencies: 'ask', workarounds: 'ask' },
   writing: 'off', diagrams: 'off', checks: ['node check.mjs'],
 }
+
+const NOTE = '**Symptom:** The check fails.\n**Reproduce:** `node check.mjs`\n**Seen:** broken app\n**Cause:** `check.mjs:2` finds a bad file.\n**Proof:** If the file goes, the check passes. It passed.\n**Ruled out:** none: one check exists.\n**Fix:** cause: the file is gone.\n**Same fault:** No other file.\n**Guards:** none\n**Test:** none: the check finds it.\n'
 
 // A project whose check fails when a file named "bad" exists, or when both "left" and "right" exist.
 export function project(t, overrides = {}) {
@@ -49,10 +51,11 @@ export function project(t, overrides = {}) {
     plan(...tickets) {
       writeFileSync(p.files('hidden', 'scenarios.md'), 'A user saves a note and finds it.')
       for (const [id] of tickets) writeFileSync(p.files('tickets', `${id}.md`), `# ${id}\n\n- [ ] It works.\n`)
-      return p.run('plan', p.json('plan.json', tickets.map(([id, ...blockedBy]) => ({ id, title: `Title ${id}`, blockedBy }))))
+      return p.run('plan', p.json('plan.json', tickets.map(([id, ...blockedBy]) => ({ id, title: `Title ${id}`, kind: 'feature', blockedBy }))))
     },
     build(id, file, builder = 'bob') {
-      p.ok('take', id, '--builder', builder)
+      const note = p.ok('take', id, '--builder', builder).match(/Cause note, before the fix: (.*)/)?.[1]
+      if (note) writeFileSync(note, NOTE)
       writeFileSync(join(p.tree(id), file), id)
       git(p.tree(id), 'add', '.')
       git(p.tree(id), 'commit', '-qm', id)
