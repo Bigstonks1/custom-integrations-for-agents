@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { hidingSigns, noteProblems, qaProblems } from '../root-cause/check.mjs'
+import { hidingSigns, noteProblems, qaProblems } from '../../root-cause/check.mjs'
 import { project } from './factory.testkit.mjs'
 
 const NOTE = {

@@ -49,9 +49,9 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { drawPlan } from './plan-map.mjs'
-import { lookProblems, readBrief, readLook } from '../craft-research/check.mjs'
-import { hidingSigns, noteProblems, readNote } from '../root-cause/check.mjs'
-import { addedLines } from '../comment-rules/check.mjs'
+import { lookProblems, readBrief, readLook } from '../../craft-research/check.mjs'
+import { hidingSigns, noteProblems, readNote } from '../../root-cause/check.mjs'
+import { addedLines } from '../../comment-rules/check.mjs'
 import { DEPENDENCY_CHOICES, diffProblems, globMatch, GUARD, isRunNote, MATCHER, sessionsDir, TEST_FILE } from './guard.mjs'
 import { changeProblems, prProblems, prTemplate, readLivePr, samePr, textProblems, WRITING } from './writing.mjs'
 
@@ -496,7 +496,7 @@ function testsCatchBug(run, t, logFile) {
 
 // ---------- crafts ----------
 
-const CRAFT_CHECK = fileURLToPath(new URL('../craft-research/check.mjs', import.meta.url))
+const CRAFT_CHECK = fileURLToPath(new URL('../../craft-research/check.mjs', import.meta.url))
 const briefFile = (run, topic) => runDir(run, 'craft', `${topic}.md`)
 
 function requireBriefs(run) {
@@ -589,7 +589,7 @@ const changedFiles = (from, to) => must(root.path, 'diff', '--no-renames', '--na
 
 const claudeSettings = () => join(root.path, '.claude', 'settings.local.json')
 const guardEntry = () => ({ matcher: MATCHER, hooks: [{ type: 'command', command: 'node', args: [GUARD, root.path], timeout: 20, onFailure: 'block' }] })
-const isGuard = (group) => group?.hooks?.some((h) => h.args?.some((a) => /software-factory[\\/]guard\.mjs$/.test(a)))
+const isGuard = (group) => group?.hooks?.some((h) => h.args?.some((a) => /software-factory[\\/](scripts[\\/])?guard\.mjs$/.test(a)))
 
 // A shell command can change the user's checkout in a way that no rule can read. This finds the result.
 function checkoutState() {

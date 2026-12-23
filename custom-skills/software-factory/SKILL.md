@@ -9,7 +9,7 @@ argument-hint: "<idea or spec path> | resume | settings"
 
 You run the factory. Builders build, other agents check, and `factory.mjs` keeps the state. At the start, the user decides how the run works, and how much you decide alone.
 
-`F` = `node <this folder>/factory.mjs`. Run it in the project folder, not in a worktree. It refuses a step that breaks a rule, and says what to do. **Do not work around a refusal, and do not edit `run.json`.** After each command it names the next step. `F status` shows everything.
+`F` = `node <this folder>/scripts/factory.mjs`. Run it in the project folder, not in a worktree. It refuses a step that breaks a rule, and says what to do. **Do not work around a refusal, and do not edit `run.json`.** After each command it names the next step. `F status` shows everything.
 
 The script holds these rules, so you do not have to count or remember:
 

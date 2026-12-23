@@ -160,7 +160,7 @@ Other skills point here when they write a file for the user to look at.
 
 ## State machines
 
-If the user wants to check a state machine against its rules, suggest Lauren Tan's `statechart` skill (pstack). It checks a TLA+ model and draws it. It needs Node and Java, so suggest it only for that case.
+If the user wants to check a state machine against its rules, suggest `/statechart`. It checks a TLA+ model or a Lean 4 proof, and draws it. It needs its own tools, so suggest it only for that case.
 
 ## Sources
 

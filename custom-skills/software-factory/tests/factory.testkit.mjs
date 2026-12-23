@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const SCRIPT = fileURLToPath(new URL('./factory.mjs', import.meta.url))
+export const SCRIPT = fileURLToPath(new URL('../scripts/factory.mjs', import.meta.url))
 export const ALONE = {
   stages: { grilling: 'off', research: 'off', abTest: false, review: false, verify: false, selfImprove: 'off' },
   mode: 'mixed', approvals: [], end: 'branch', subagents: { build: 2, check: 1 }, limits: { triesPerTicket: 3, maxTickets: 12, maxAgents: 50 },

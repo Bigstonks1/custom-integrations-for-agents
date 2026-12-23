@@ -25,7 +25,8 @@ First look in `docs/ab-tests/` for a saved result about the same question. If th
 **UI:** ask for a URL that the user likes. If the user has none, search in this order:
 
 1. A connected Mobbin or Refero MCP server. Never tell the user to buy a plan.
-2. Free galleries and real products that solve the same problem, through web search.
+2. Awwwards, as "Pick the source" in `../extract-taste/SKILL.md` says. Use it for the look. It says little about a dense tool or a form.
+3. Other free galleries and real products that solve the same problem, through web search.
 
 **Logic:** use the code base first, then the docs of the libraries in use, then prior art in other projects.
 

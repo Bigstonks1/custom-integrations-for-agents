@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { project } from './factory.testkit.mjs'
-import { GUARD } from './guard.mjs'
+import { GUARD } from '../scripts/guard.mjs'
 
 const LIMITS = { triesPerTicket: 3, maxTickets: 12, maxAgents: 3 }
 

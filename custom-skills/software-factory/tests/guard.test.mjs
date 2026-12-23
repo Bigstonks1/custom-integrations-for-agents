@@ -6,7 +6,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { ALONE, project } from './factory.testkit.mjs'
-import { GUARD, shellWrites } from './guard.mjs'
+import { GUARD, shellWrites } from '../scripts/guard.mjs'
 
 // Returns "deny: reason", "ask: reason" or "" for no opinion.
 function call(p, tool, input, { agent, session = 's1', cwd = p.dir } = {}) {

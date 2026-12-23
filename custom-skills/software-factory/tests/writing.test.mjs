@@ -4,10 +4,10 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { commentProblems } from '../comment-rules/check.mjs'
-import { steProblems } from '../ste-writing/check.mjs'
+import { commentProblems } from '../../comment-rules/check.mjs'
+import { steProblems } from '../../ste-writing/check.mjs'
 import { project } from './factory.testkit.mjs'
-import { samePr } from './writing.mjs'
+import { samePr } from '../scripts/writing.mjs'
 
 const words = (n) => `${Array(n).fill('word').join(' ')}.`
 const ste = (text) => steProblems(text).errors.map((e) => e.what).join('\n')
@@ -65,7 +65,7 @@ test('a commit message, comment or README line that breaks a rule stops the tick
   p.git(p.tree('a'), 'reset', '-q', '--soft', 'factory/r1')
   writeFileSync(join(p.tree('a'), 'README.md'), '# Notes\n\nRun it.\n')
   commit(p, 'a', 'a.js', 'run()\n', 'Add the notes list\n\nCo-Authored-By: A B <a@example.com>')
-  const own = spawnSync(process.execPath, [fileURLToPath(new URL('./writing.mjs', import.meta.url)), 'factory/r1'], { cwd: p.tree('a'), encoding: 'utf8' })
+  const own = spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/writing.mjs', import.meta.url)), 'factory/r1'], { cwd: p.tree('a'), encoding: 'utf8' })
   assert.equal(own.status, 0, own.stdout + own.stderr)
   p.ok('built', 'a')
 })
@@ -152,10 +152,10 @@ test('text that sounds generated is an error, and normal text with the same sign
 test('each check script explains itself, and a pass is not silent', (t) => {
   const p = project(t, { start: false })
   const run = (script, ...args) => spawnSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args], { cwd: p.dir, encoding: 'utf8' })
-  for (const script of ['../comment-rules/check.mjs', '../craft-research/check.mjs', '../root-cause/check.mjs', '../ste-writing/check.mjs', './writing.mjs']) {
+  for (const script of ['../../comment-rules/check.mjs', '../../craft-research/check.mjs', '../../root-cause/check.mjs', '../../ste-writing/check.mjs', '../scripts/writing.mjs']) {
     const help = run(script, '--help')
     assert.equal(help.status, 2, script)
     assert.match(help.stderr, /^Use: node /, script)
   }
-  assert.match(run('../comment-rules/check.mjs', 'main').stdout, /No comment rule is broken/)
+  assert.match(run('../../comment-rules/check.mjs', 'main').stdout, /No comment rule is broken/)
 })

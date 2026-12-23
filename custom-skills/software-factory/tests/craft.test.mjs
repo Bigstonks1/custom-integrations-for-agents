@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { briefProblems } from '../craft-research/check.mjs'
+import { briefProblems } from '../../craft-research/check.mjs'
 import { LOOK, project } from './factory.testkit.mjs'
 
 const rule = (id, check = 'Open the page. Each line has its name at its end.') => `### ${id}: Name each line at its end\n**Source:** skill: \`dataviz/SKILL.md\`, it says this.\n**Check:** ${check}\n`

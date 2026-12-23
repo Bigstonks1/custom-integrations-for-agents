@@ -2,7 +2,7 @@
 
 Some skills in this repo are adapted from, or rewritten from, other projects. Each skill names its sources in its own "Sources" section. This file holds the licence of each project.
 
-The `extract-taste` and `ui-skills-root` folders keep their own `LICENSE` files (Julien Thibeaut, MIT). The `create-verification-skill` and `maintain-verification-skill` folders keep a copy of Lauren Tan's licence.
+The `extract-taste` and `ui-skills-root` folders keep their own `LICENSE` files (Julien Thibeaut, MIT). The `create-verification-skill`, `maintain-verification-skill` and `statechart` folders keep a copy of Lauren Tan's licence.
 
 ## Matt Pocock: skills
 
@@ -38,7 +38,7 @@ SOFTWARE.
 
 Source: github.com/cursor/plugins (`pstack/` and `harness/pstack/claude-code/`)
 
-Used in: ab-test, comment-rules, craft-research, create-verification-skill, design-pattern-tan-pocock, diagramming, feature-map, grilling, in-your-own-words, maintain-feature-map, maintain-verification-skill, module-design, pinpoint, qa, root-cause, self-improve, software-factory, ste-writing, test-rules, ts-types.
+Used in: ab-test, comment-rules, craft-research, create-verification-skill, design-pattern-tan-pocock, diagramming, feature-map, grilling, in-your-own-words, maintain-feature-map, maintain-verification-skill, module-design, pinpoint, qa, root-cause, self-improve, software-factory, statechart, ste-writing, test-rules, ts-types.
 
 ```
 MIT License

@@ -8,8 +8,8 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { commentProblems } from '../comment-rules/check.mjs'
-import { steProblems } from '../ste-writing/check.mjs'
+import { commentProblems } from '../../comment-rules/check.mjs'
+import { steProblems } from '../../ste-writing/check.mjs'
 
 export const WRITING = ['block', 'warn', 'off']
 const PR_SECTIONS = ['what changed', 'why', 'how to try it', 'proof', 'risks']

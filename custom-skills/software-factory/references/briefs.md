@@ -62,7 +62,7 @@ Follow the rules in <skills folder>/design-pattern-tan-pocock/SKILL.md, steps 2 
    Do not change these files: <protected files from the settings>, .claude/, .env. Do not add a dependency<, except the ones that the ticket names>.
 4. Run all the checks. Commit everything. Do not push, and do not touch other branches or worktrees.
    A commit message says what changed, in at most 72 characters, and then why. Follow the commit style of the project, and STE.
-   <if writing is not off:> Run: node <skills folder>/software-factory/writing.mjs <run branch>. Correct what it finds.
+   <if writing is not off:> Run: node <skills folder>/software-factory/scripts/writing.mjs <run branch>. Correct what it finds.
    Put helper scripts in the temporary folder of the system, not next to the worktree.
 5. If you cannot finish, stop and say why. Do not make a part look done.
    A "software-factory guard" message is a limit that the user set. Do not look for a way around it. Stop, and return its text.
