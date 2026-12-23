@@ -1,13 +1,13 @@
 ---
 name: software-factory
-description: End-to-end autonomous development in this Claude Code session, from an idea to a branch, a pull request or a merge. Asks how to run (grilling, craft research, ab-test, review, verify and QA, self-improve, approvals, end point, subagents), then plans tickets, builds them with tests in git worktrees, checks them, and reports. Can be resumed. Start with /software-factory <idea> or /software-factory resume.
+description: End-to-end autonomous development in this Claude Code session, from an idea to a branch, a pull request or a merge. Asks how to run (grilling, craft research, ab-test, review, verify and QA, self-improve, end point, subagents, and if the run is autonomous, manual or mixed), then plans tickets, builds them with tests in git worktrees, checks them, and reports. Can be resumed. Start with /software-factory <idea> or /software-factory resume.
 disable-model-invocation: true
 argument-hint: "<idea or spec path> | resume | settings"
 ---
 
 # Software factory
 
-You run the factory. Builders build, other agents check, and `factory.mjs` keeps the state. The user decides how the run works at the start. Then you work alone.
+You run the factory. Builders build, other agents check, and `factory.mjs` keeps the state. At the start, the user decides how the run works, and how much you decide alone.
 
 `F` = `node <this folder>/factory.mjs`. Run it in the project folder, not in a worktree. It refuses a step that breaks a rule, and says what to do. **Do not work around a refusal, and do not edit `run.json`.** After each command it names the next step. `F status` shows everything.
 
@@ -46,6 +46,30 @@ Read [`references/setup.md`](references/setup.md). It has the questions, and how
 
 **The setup answers are the user's yes** for the subagents, the commits on the run branch, and the end point that they picked. Other skills ask about these again. Do not ask twice: [`references/other-skills.md`](references/other-skills.md) has the answer to give for each one.
 
+## Mode
+
+The setting `mode` says who decides at each point:
+
+- **`autonomous`**: after the setup and the grilling, you decide all of them. Do not ask. Park what you cannot do.
+- **`manual`**: the user decides all of them.
+- **`mixed`**: the user decides the points in `approvals`, and you decide the others.
+
+| Point | What the user decides | Record it |
+|---|---|---|
+| `crafts` | Which crafts to research | `F topics <name> ... --answer "<words>"` |
+| `design` | The pick of an ab-test | `F approve design` |
+| `scenarios` | If the hidden scenarios are right | `F approve scenarios` |
+| `plan` | The tickets, before the build | `F approve plan` |
+| `retry` | How to continue after a failed try | `F approve retry <id>` |
+| `merge` | Each ticket, before its merge | `F approve merge <id>`, or `F revise <id>` for a change |
+| `finish` | The end | `F approve finish` |
+
+Each of these commands needs `--answer "<words>"`. For a point that you decide, do not write words for the user. Decide, and give the reason with `--evidence` or in `summary.md`. The report says who decided what.
+
+At `merge`, let the user try the result: say how to open it, and what the checks found. Continue with the other tickets while one waits.
+
+The agents still build, test and check in each mode. The limits of the script are the same in all three. The user can change the mode during a run: see the end of [When to stop and ask](#when-to-stop-and-ask).
+
 ## Subagents
 
 Open a place before you start a subagent. Put its name in the description of the subagent:
@@ -69,9 +93,9 @@ This makes the branch `factory/<run>` and a worktree for it. The user's checkout
    - `plain`: follow `../grilling/SKILL.md` with the user.
    - `docs`: follow `../grill-with-docs/SKILL.md`. Write the agreed terms and ADRs in the run worktree, and commit them there. The builders read them.
 
-   This is the last long talk before you work alone. Also ask about the accounts, keys and services that the work needs.
+   This is the last long talk before the build. It happens in each mode, if grilling is on. Also ask about the accounts, keys and services that the work needs.
 2. Write `.factory/runs/<run>/spec.md`: the goal, the decisions, what is out of scope, and how a person sees that it works. If grilling is off, write it from the idea and the code. Mark each choice that you made as an assumption. The report repeats them.
-3. **Craft research, if it is on:** follow `../craft-research/SKILL.md`. Name at most 3 crafts that the result of this idea depends on, with the reason for each one. Ask the user, and record their answer: `F topics <name> ... --answer "<words>"`, or `F topics none --answer "<words>"`. The user is still there after the grilling, so ask then.
+3. **Craft research, if it is on:** follow `../craft-research/SKILL.md`. Name at most 3 crafts that the result of this idea depends on, with the reason for each one. If the user decides `crafts`, ask right after the grilling, and use `--answer`: `F topics <name> ... --answer "<words>"`, or `F topics none --answer "<words>"`. If you decide, use `--evidence "<reason>"`.
 
    Each craft gets one brief in `.factory/runs/<run>/craft/<name>.md`. `gaps` searches the web only for what no installed skill covers. `all` searches for each craft. Start the researchers with the brief in `references/briefs.md`. Open one link of each brief yourself, and compare it with its rule.
 4. **ab-test, if it is on:** follow `../ab-test/SKILL.md` for each design question that is still open. A saved pick from an earlier ab-test closes its question. Put each pick in `spec.md`. If nothing is open, record `skipped`. A craft rule that all versions must meet is a constraint. Do not use it as a criterion too.
@@ -82,9 +106,9 @@ F stage research --result pass --evidence "<which skills and pages gave the rule
 F stage abTest --result pass --evidence "<question: pick and reason>"
 ```
 
-**The user always picks the design.** Stop at the scores and wait. Before you record `pass`, run `F approve design --answer "<words>"`.
+**If the user decides `design`,** stop at the scores and wait. Before you record `pass`, run `F approve design --answer "<words>"`. If you decide, pick the references and the version with the best scores. Say in the evidence what it does worse than the others.
 
-5. **Hidden scenarios, if verify is on:** write `.factory/runs/<run>/hidden/scenarios.md` from the spec, as [`references/briefs.md`](references/briefs.md) says. Show them to the user if the user is there. A builder that knows the test can build for the test. So do not show them to a builder or a checker. Do not name their path.
+5. **Hidden scenarios, if verify is on:** write `.factory/runs/<run>/hidden/scenarios.md` from the spec, as [`references/briefs.md`](references/briefs.md) says. If the user decides `scenarios`, show them, and run `F approve scenarios --answer "<words>"`. A builder that knows the test can build for the test. So do not show them to a builder or a checker. Do not name their path.
 
 ## 4. Plan
 
@@ -108,7 +132,7 @@ If a ticket needs a protected file or a new package, say so when you show the pl
 
 `F plan` prints a map of the tickets: what blocks what, and what runs at the same time. Show it to the user. If `diagrams` is `excalidraw` or `drawio`, draw that map as the `diagramming` skill says.
 
-If the plan needs approval, show the tickets, and then run `F approve plan --answer "<words>"`. You can add tickets later with the same command. New ones need a new approval.
+If the user decides `plan`, show the tickets, and then run `F approve plan --answer "<words>"`. You can add tickets later with the same command. New ones need a new approval.
 
 ## 5. Build
 
@@ -134,9 +158,9 @@ Repeat until `F ready` names no ticket and nobody builds:
    **Only the user judges taste.** If the user is away, the ticket waits, and the others continue. After a pick of the control build, or `change`, do 2 again.
 
    `.factory/taste.md` keeps each pick and its reason. `F take` gives its path to the next builders, also in later runs.
-5. **Merge.** `F merge <id>`. After a conflict, the builder merges the run branch into its branch, and the ticket goes back to 2.
+5. **Merge.** If the user decides `merge`, show the result first. Then `F merge <id>`. After a conflict, the builder merges the run branch into its branch, and the ticket goes back to 2.
 
-A failed ticket gets a builder with the reason. If the check named a small fault, continue the same builder: `F take` with its name, then a message. If the approach was wrong, start a new one.
+If the user decides `retry`, tell them the reason, and ask how to continue. A failed ticket gets a builder with the reason. If the check named a small fault, continue the same builder: `F take` with its name, then a message. If the approach was wrong, start a new one.
 
 The reason is a symptom. The builder must find the cause before it changes the code, as `../root-cause/SKILL.md` says. If two tries fail for the same reason, do not send the same brief again. Read the code and the cause notes yourself. Then correct the ticket, split it, or give the builder a different approach.
 
@@ -166,7 +190,7 @@ Do the stage again after it. Do at most 3 rounds. Then record `fail` with what i
 4. If the run ends beyond a local branch and there is a remote, write `.factory/runs/<run>/pr.md`. Line 1 is `# <title>`. The rest is the text:
    - **The project has a pull request template:** use its sections.
    - **It has none:** "What changed", "Why", "How to try it", "Proof" and "Risks". Take them from the report, and keep it short. Name each ticket that is not done.
-5. If the user approves the end, show the report, and then run `F approve finish --answer "<words>"`.
+5. If the user decides `finish`, show the report, and then run `F approve finish --answer "<words>"`.
 6. `F gate`. If it refuses, do what it says.
 7. Deliver, as far as the user picked and no further:
    - **branch:** nothing more. Do not push.
@@ -179,15 +203,15 @@ Do the stage again after it. Do at most 3 rounds. Then record `fail` with what i
 
 After the setup, stop only for:
 
-- An approval that the user picked, the pick of a design, and the pick between two builds.
+- A point that the user decides (see [Mode](#mode)), and the pick between two builds.
 - A blocker that stops all the tickets that are left. One blocked ticket is parked.
 - A step that cannot be undone, and that the setup did not name: delete data, change production, send a message to a person, pay, publish a package, force-push, or make a secret public.
 
 The factory writes no comment on a pull request alone. If the user asks for an answer to a review, write it in STE, check it with `../ste-writing/check.mjs`, and show it before you post it.
 
-Do not stop to give progress or to ask "Do I continue?". For a decision that can be undone, choose, and write it in `summary.md`.
+Do not stop to give progress or to ask "Do I continue?". For a decision that is not in the table of points and can be undone, choose, and write it in `summary.md`.
 
-If the user changes how the run works, save the new settings, show them, and run `F settings apply --confirm <code>`.
+If the user changes how the run works, save the new settings, show them, and run `F settings apply --confirm <code>`. "Do the rest alone" is such a change: set `mode` to `autonomous`.
 
 ## Resume
 

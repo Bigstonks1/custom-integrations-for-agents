@@ -27,21 +27,38 @@ Put a fact in each question, and give the reason in the recommended option. The 
 - Not: "Do you want an A/B test?"
 - But: "The notes list has no design yet, and the idea names two ways to search. Do I test versions of that screen first?"
 
-Recommend what fits this idea, not always "on". For a change with no screen and one clear design, recommend no ab-test. For work on payments or data that can be lost, recommend review, verify, and an approval before the end.
+Recommend what fits this idea, not always "on". For a change with no screen and one clear design, recommend no ab-test. For work on payments or data that can be lost, recommend review, verify, and the user at `merge` and `finish`.
 
 ## 3. Five screens
 
 Each screen is one `AskUserQuestion` call. If a screen has more than four questions, use a second call. Leave out a question only if an earlier answer makes it empty.
 
-**Screen 1: what runs**
+**Screen 1: who decides, and what runs**
 
 | Question | Setting | Say in the options |
 |---|---|---|
+| How much do I decide alone? | `mode` | **Autonomous** (`autonomous`): you answer the setup and the grilling, and then I work to the end without questions / **Mixed** (`mixed`): you keep the points that you pick next / **Manual** (`manual`): I stop at each point and wait for you. Recommend `mixed` for a first run, or if the idea has a look or a sound. Name how many times each one would stop for this idea. |
 | Grilling: do I ask you about the open decisions first? | `grilling` | Name the open decisions. **Grilling** (`plain`): questions only / **Grilling with docs** (`docs`): I also write the terms to `GLOSSARY.md` and the hard decisions to ADRs / **No** (`off`): I choose, and list the assumptions. Recommend `docs` for a project that will grow, or that has a glossary. |
 | Craft research: do I learn what good work looks like before I plan? | `research` | Name the crafts that you see in the idea, and the skill that covers each one. **Only the gaps** (`gaps`): I use the installed skills, and search the web for the rest / **Each craft** (`all`): I also search where a skill exists / **No** (`off`). Recommend `gaps` if the result needs a craft that no installed skill covers. If each craft has a skill, recommend `off`: builders load those skills alone. Say that rules prevent mistakes, and that ab-test is better if taste decides. |
 | ab-test: do I compare versions of the open designs? | `abTest` | Name the screens or the models. |
 | Review: does a second agent review the code of each ticket? | `review` | "No" keeps the tests and the acceptance check. |
 | Verify and QA: do I drive the real app and try to break it? | `verify` | Name the `verify-<app>` skill, or say that there is none. |
+
+**If the mode is `mixed`,** ask two more questions, each with more than one answer. What the user does not pick, you decide alone. Leave out a point whose stage is off.
+
+- "Which decisions before the build are yours?" The crafts (`crafts`) / The design (`design`) / The hidden scenarios (`scenarios`) / The plan (`plan`). Recommend `design` and `plan`.
+- "Which decisions during the build are yours?" Each new try after a failure (`retry`) / Each ticket before its merge (`merge`) / The end (`finish`). Recommend `finish`. For a result that people see or hear, also recommend `merge`.
+
+Put the answers in `approvals`. `autonomous` and `manual` have no `approvals`.
+
+**Leave out the options that go against the mode,** because the script refuses them:
+
+| Mode | Not possible |
+|---|---|
+| `autonomous` | `ask` for self-improve, new packages and workarounds. A second build without craft rules, because only the user judges it. |
+| `manual` | `edit` for self-improve, and `allow` for new packages and workarounds. |
+
+If the end is `merged` and the mode is `autonomous`, say it in plain words: "Code reaches `<base>`, and nobody looks at it first." An incomplete run still waits for the user before that merge.
 
 **Screen 2: control**
 
@@ -49,10 +66,7 @@ Each screen is one `AskUserQuestion` call. If a screen has more than four questi
 |---|---|---|
 | Self-improve: what happens with the lessons of this run? | `selfImprove` | Nothing (`off`) / Save proposed edits for later (`propose`) / Ask me at the end (`ask`) / Edit alone, with a log and undo (`edit`) |
 | Where does the run end? | `end` | A local branch (`branch`) / An open pull request (`pull-request`) / Merged into `<base>` (`merged`). Offer the last two only if they can work here. |
-| Where do I stop for your approval? (more than one answer) | `approvals` | The plan (`plan`) / Before the end (`finish`) / Nowhere |
 | Only if verify is on and there is no `verify-<app>` skill: do I create one? | (none) | Yes: follow `../../create-verification-skill/SKILL.md` before the first ticket, or after the first ticket in a new project / No: I test by hand, with less proof, and the report says so |
-
-If ab-test is on, always add `design` to `approvals`. Tell the user: "I also stop for your pick of the design." If the user cannot be there for it, recommend no ab-test, or a run of `/ab-test` before the factory.
 
 **Screen 3: subagents**
 
@@ -99,6 +113,7 @@ Write the settings to a temporary file, then run `F settings save <file>`:
 
 ```json
 {
+  "mode": "mixed",
   "stages": { "grilling": "docs", "research": "gaps", "abTest": true, "review": true, "verify": true, "selfImprove": "propose" },
   "approvals": ["plan", "design"], "end": "pull-request",
   "subagents": { "build": 2, "check": 1, "research": 2, "prototype": 3, "verify": 1 },

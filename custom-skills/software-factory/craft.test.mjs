@@ -43,12 +43,13 @@ test('a brief needs rules with an id, a source and a check that is not an opinio
 })
 
 test('the plan waits for the crafts that the user confirmed, and for a correct brief for each one', (t) => {
-  const p = project(t, RESEARCH)
+  const p = project(t, { ...RESEARCH, approvals: ['crafts'] })
   p.no(/Craft research is on, but has no result/, ...ticket(p, 'a', ''))
   p.no(/No craft is recorded/, ...DONE)
   p.no(/Name 1 to 3 crafts/, 'topics', 'a', 'b', 'c', 'd', '--answer', 'all')
+  p.no(/The user decides the crafts/, 'topics', 'charts', '--evidence', 'I think so')
   p.ok('topics', 'charts', '--answer', 'yes')
-  p.no(/The user confirmed these crafts: charts/, 'stage', 'research', '--result', 'skipped', '--evidence', 'no time')
+  p.no(/This run has these crafts: charts/, 'stage', 'research', '--result', 'skipped', '--evidence', 'no time')
   p.no(/Write .*charts\.md/, ...DONE)
   writeFileSync(p.files('craft', 'charts.md'), brief(rule('charts-1')))
   p.no(/has 1 rules/, ...DONE)
@@ -58,7 +59,7 @@ test('the plan waits for the crafts that the user confirmed, and for a correct b
 
 test('a run whose crafts need no research continues without rules', (t) => {
   const p = project(t, RESEARCH)
-  p.no(/Ask the user about the crafts first/, 'stage', 'research', '--result', 'skipped', '--evidence', 'no craft')
+  p.no(/Record the crafts first/, 'stage', 'research', '--result', 'skipped', '--evidence', 'no craft')
   p.ok('topics', 'none', '--answer', 'none')
   p.ok('stage', 'research', '--result', 'skipped', '--evidence', 'no craft')
   p.ok(...ticket(p, 'a', ''))

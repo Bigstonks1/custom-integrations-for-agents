@@ -64,7 +64,7 @@ test('an incomplete run does not merge without the user, and the report names wh
 test('the plan waits for the design, and the design waits for the user', (t) => {
   const p = project(t, { stages: { abTest: true }, approvals: ['design'], subagents: { build: 1, check: 1, prototype: 3 } })
   assert.match(p.plan(['a']).text, /design questions is on, but has no result/)
-  p.no(/always picks the design/, 'stage', 'abTest', '--result', 'pass', '--evidence', 'version B')
+  p.no(/user picks the design/, 'stage', 'abTest', '--result', 'pass', '--evidence', 'version B')
   p.ok('approve', 'design', '--answer', 'B')
   p.ok('stage', 'abTest', '--result', 'pass', '--evidence', 'version B')
   assert.equal(p.plan(['a']).ok, true)

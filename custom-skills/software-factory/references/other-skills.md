@@ -11,9 +11,9 @@ A skill with `disable-model-invocation: true` cannot be started with the Skill t
 | `grilling`, `diagramming` | The diagram method | The setup asked it: `diagrams`. If it is `off`, use plain text in the grilling. |
 | `grill-with-docs` | A yes to a term or an ADR | Ask the user, as it says. Write in the run worktree, and commit there. |
 | `improve-codebase-architecture` | Which candidate to explore | Do not start it in a run: it needs the user. The final review brief does the small version. |
-| `craft-research` | Which crafts | Ask the user one time, and record it with `F topics`. |
+| `craft-research` | Which crafts | If the user decides `crafts`, ask one time. If not, choose. Record it with `F topics`. |
 | `craft-research` | How many subagents, and where the brief goes | `subagents.research`, and `.factory/runs/<run>/craft/`. At the end, offer in `summary.md` to keep a useful brief in `docs/craft/`. |
-| `ab-test` | Direction and pick | Always ask the user, and wait. No setting changes this. |
+| `ab-test` | Direction and pick | If the user decides `design`, ask and wait. If not, choose both, and write the reason. The user can see them in the report. |
 | `ab-test` | How many versions to build | One. It becomes tickets. Skip its steps 5 and 6. |
 | `ab-test` | Where the files go | The prototype worktree in `.factory/runs/<run>/ab-test/<slug>/`, and the saved result in `.factory/runs/<run>/ab-test/<slug>.md` |
 | `design-pattern-tan-pocock` | Create or use a `verify-<app>` skill | Use it if verify is on. The setup answered if one is created. |

@@ -10,7 +10,7 @@ test('wrong settings are refused with every problem named', (t) => {
   const file = p.json('s.json', { ...ALONE, stages: { ...ALONE.stages, review: 'yes', abTest: true }, limits: { triesPerTicket: 0, maxTickets: 5 }, guard: { ...ALONE.guard, newDependencies: 'maybe' }, end: 'deploy', checks: [], subagents: { build: 0, check: 0 }, speed: 9 })
   const r = p.run('settings', 'save', file)
   assert.equal(r.ok, false)
-  for (const part of [/"stages\.review" must be true or false/, /must have "design"/, /"limits\.triesPerTicket"/, /"guard\.newDependencies"/, /"end" must be one of/, /at least one command/, /only checker/, /"speed" is not a setting/]) assert.match(r.text, part)
+  for (const part of [/"stages\.review" must be true or false/, /"limits\.triesPerTicket"/, /"guard\.newDependencies"/, /"end" must be one of/, /at least one command/, /only checker/, /"speed" is not a setting/]) assert.match(r.text, part)
   assert.equal(existsSync(join(p.dir, '.factory', 'settings.json')), false)
 })
 
