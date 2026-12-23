@@ -32,6 +32,7 @@ To update, run `git pull` in the clone and copy the folders again.
 | maintain-verification-skill | User-invoked only (`/maintain-verification-skill`) |
 | module-design | |
 | pinpoint | User-invoked only (`/pinpoint <area>`). Zooms in on one part of the feature map |
+| qa | User-invoked only (`/qa <area>`, `diff`, `full` or `retest <ticket>`). Finds bugs in the running app and writes tickets. Uses the `verify-<app>` skill and the feature map |
 | react-state | |
 | ste-writing | |
 | test-rules | |
