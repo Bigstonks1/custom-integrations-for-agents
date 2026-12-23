@@ -118,6 +118,7 @@ function fileRule({ input, root, run, bind, improveDirs }, path) {
       if (!sub || file.startsWith('evidence/') || (file.startsWith('ab-test/') && !run.stages.abTest)) return null
       return deny(`A subagent does not write the notes of the run.${report}`)
     }
+    if (!sub && inside(at('tmp'), path)) return null
     if (inside(at(), path)) return deny(`Do not change ${slashes(relative(root, path))} by hand. Only the user changes the settings: save them with factory.mjs, and show them.${report}`)
     return deny(`The run does not change the user's checkout. Work in ${slashes(trees)}. If this change is not part of the run, the user can make it in another session.${report}`)
   }
@@ -129,11 +130,60 @@ function fileRule({ input, root, run, bind, improveDirs }, path) {
 
 const RUNS_TEXT = /\b(ba|z|da)?sh\s+-\w*c\b|\b(powershell|pwsh)(\.exe)?\b|\bcmd(\.exe)?\s+\/c\b|\beval\b|\bInvoke-Expression\b|\biex\b/i
 const GIT = String.raw`\bgit(?:\.exe)?(?:\s+-[cC]\s+\S+|\s+-\S+)*\s+`
-const gitDoes = (text, verbs) => new RegExp(`${GIT}(?:${verbs})\\b`).test(text)
+const gitDoes = (text, verbs) => new RegExp(`${GIT}(?:${verbs})(?![\\w-])`).test(text)
 const ADDS_PACKAGE = /\b(?:npm|pnpm|bun)\s+(?:install|i|add)\s+(?:-\S+\s+)*[^\s;&|<>-]|\byarn\s+add\s|\b(?:pip3?|uv\s+pip)\s+install\s+(?!-r\b|-e\b|--requirement|\.)|\b(?:uv|poetry|cargo|composer|bundle)\s+(?:add|require)\s|\bgo\s+get\s/
 const WRITES = />|\b(sed\s+-i|tee|rm|mv|cp|del|truncate|Set-Content|Add-Content|Out-File|Remove-Item|Move-Item|Copy-Item)\b/i
 
-function commandRule({ input, root, run, head }, raw) {
+const WRITING_CODE = /\b(writeFile|appendFile|createWriteStream|write_text|rmSync|unlink|renameSync|cpSync|copyFile)|\bopen\([^)]*,\s*['"]?[wa]\b/
+const SHELL_WORD = /(\d*>>?(?:&\d+|&-)?|&>>?|<+|[;&|()]+|\n)|((?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^\s;&|<>()"'\\])+)/g
+
+// The files that a shell command writes, as far as its text says. Agents often edit with sed, > or a short script.
+// A path with a variable that the command does not set is left out.
+export function shellWrites(command, cwd) {
+  const vars = new Map()
+  const expand = (word) => word.replace(/\$\{?(\w+)\}?/g, (all, name) => vars.get(name) ?? all)
+  const native = (path) => (process.platform === 'win32' ? path.replace(/^\/tmp(?=\/|$)/, () => slashes(tmpdir())).replace(/^\/([a-z])(?=\/|$)/i, '$1:') : path)
+  // The body of a heredoc is data, but it can be a script that writes.
+  const scripts = []
+  const text = command.replace(/<<-?\s*(['"]?)(\w+)\1([^\n]*)\n([^]*?)\n?[ \t]*\2(?=\n|$)/g, (_, quote, tag, rest, body) => { scripts.push(body); return ` ${rest}` })
+  let here = cwd
+  const found = []
+  const add = (word) => {
+    const path = native(expand(word))
+    if (!path || /[$`]|^\/dev\/|^nul$/i.test(path)) return
+    const fixed = path.replace(/[*?[{].*$/, 'x')
+    if (here || isAbsolute(fixed)) found.push(isAbsolute(fixed) ? resolve(fixed) : resolve(here, fixed))
+  }
+  const tokens = [...text.matchAll(SHELL_WORD)].map((m) => (m[1] ? { op: m[1] } : { word: m[2].replace(/["']/g, ''), code: m[2] }))
+  const ends = (token) => token.op && !/[<>]/.test(token.op)
+  for (let i = 0; i < tokens.length;) {
+    if (ends(tokens[i])) { i += 1; continue }
+    const words = []
+    const codes = []
+    for (; i < tokens.length && !ends(tokens[i]); i++) {
+      const { op, word, code } = tokens[i]
+      if (!op) { words.push(word); codes.push(code) }
+      else if (op.includes('>') && !/&(\d+|-)$/.test(op) && tokens[i + 1]?.word) add(tokens[++i].word)
+      else if (op.includes('<')) i += 1
+    }
+    while (/^\w+=/.test(words[0] ?? '')) { const [, name, value] = words.shift().match(/^(\w+)=([^]*)$/); vars.set(name, expand(value)) }
+    while (/^(then|do|else|if|while|!|\{|sudo|command|time)$/.test(words[0] ?? '')) words.shift()
+    const [name = '', ...args] = words
+    const plain = args.filter((a) => !a.startsWith('-'))
+    if (/^(cd|pushd|Set-Location|sl)$/i.test(name)) {
+      const to = native(expand(plain[0] ?? '~'))
+      here = /[$`~*]/.test(to) ? null : isAbsolute(to) ? to : here && resolve(here, to)
+    } else if (name === 'sed' && args.some((a) => /^-[a-zA-Z]*i|^--in-place/.test(a))) (args.includes('-e') || args.includes('-f') ? plain : plain.slice(1)).forEach(add)
+    else if (/^(Set-Content|Add-Content|Out-File)$/i.test(name)) plain.slice(0, 1).forEach(add)
+    else if (/^(rm|rmdir|unlink|truncate|touch|tee|mkdir|del|Remove-Item|New-Item|mv|move|Move-Item)$/i.test(name)) plain.forEach(add)
+    else if (/^(cp|copy|Copy-Item|install|ln)$/i.test(name)) plain.slice(-1).forEach(add)
+    else if (/^(node|python3?|py|perl|ruby)(\.exe)?$/.test(name) && WRITING_CODE.test([...codes, ...scripts].join('\n'))) add('x')
+  }
+  return found
+}
+
+function commandRule(context, raw) {
+  const { input, root, run, head } = context
   const { settings } = run
   const sub = Boolean(input.agent_id)
   const report = sub ? ` ${REPORT}` : ''
@@ -150,6 +200,11 @@ function commandRule({ input, root, run, head }, raw) {
   if (/--no-verify\b/.test(text) || /core\.hooksPath/i.test(raw)) return deny(`Do not skip the git hooks of the project.${report}`)
   if (/\.claude\/settings(\.local)?\.json|\.factory\/settings\.json|\/run\.json/.test(plain) && (sub || WRITES.test(text))) return deny(`Do not change or read the settings and the state of the run in a shell command. Use factory.mjs.${report}`)
   if (settings.guard.newDependencies !== 'allow' && !mayAddPackage && ADDS_PACKAGE.test(text)) return deny(settings.guard.newDependencies === 'block' ? `The settings do not allow a new dependency.${report}` : `A new dependency needs the user. ${sub ? REPORT : 'Ask, or park the ticket. After a yes, run: allow <ticket> <manifest file, for example package.json> --answer <words>. Then name the worktree of the ticket in the install command.'}`)
+
+  for (const path of shellWrites(raw, input.cwd ?? root)) {
+    const answer = fileRule(context, real(path))
+    if (answer?.decision === 'deny') return deny(`This command writes in ${slashes(path)}. ${answer.reason}`)
+  }
 
   if (sub) {
     if (/factory\.mjs/.test(plain)) return deny(`Only the main session runs factory.mjs.${report}`)

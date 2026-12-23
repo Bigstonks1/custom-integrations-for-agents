@@ -160,7 +160,7 @@ function nextStep(run) {
 function git(cwd, ...args) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024 })
   if (r.error) refuse('git did not start. Install git, or keep the run by hand (see "Without Node or git" in SKILL.md).')
-  return { ok: r.status === 0, out: r.stdout.trim(), err: (r.stderr || r.stdout).trim() }
+  return { ok: r.status === 0, raw: r.stdout, out: r.stdout.trim(), err: (r.stderr || r.stdout).trim() }
 }
 const must = (cwd, ...args) => {
   const r = git(cwd, ...args)
@@ -321,6 +321,24 @@ const claudeSettings = () => join(root.path, '.claude', 'settings.local.json')
 const guardEntry = () => ({ matcher: MATCHER, hooks: [{ type: 'command', command: 'node', args: [GUARD, root.path], timeout: 20, onFailure: 'block' }] })
 const isGuard = (group) => group?.hooks?.some((h) => h.args?.some((a) => /software-factory[\\/]guard\.mjs$/.test(a)))
 
+// A shell command can change the user's checkout in a way that no rule can read. This finds the result.
+function checkoutState() {
+  const listed = git(root.path, 'status', '--porcelain', '-uall', '-z', '--no-renames').raw.split('\0').filter(Boolean).map((l) => l.slice(3))
+  const files = listed.filter((f) => !/^\.factory\/|^\.claude\/settings\.local\.json$/.test(f))
+  const stamp = (f) => { try { return createHash('sha256').update(readFileSync(join(root.path, f))).digest('hex').slice(0, 16) } catch { return 'gone' } }
+  return Object.fromEntries([['HEAD', must(root.path, 'rev-parse', 'HEAD')], ...files.map((f) => [f, stamp(f)])])
+}
+
+// The user can work in the checkout too, so a change does not stop the run. The report names it.
+function checkoutWarning(run) {
+  const state = checkoutState()
+  const changed = [...new Set([...Object.keys(state), ...Object.keys(run.checkout)])].filter((f) => state[f] !== run.checkout[f])
+  run.checkout = state
+  if (!changed.length) return ''
+  run.checkoutChanges.push(...changed)
+  return `\nWARNING: the user's checkout changed: ${changed.slice(0, 8).join(', ')}. If an agent did it, tell the user, and do not undo it yourself.`
+}
+
 function setGuard(install) {
   const file = claudeSettings()
   if (!install && !existsSync(file)) return
@@ -409,6 +427,7 @@ function reportText(run) {
     `- Hook on each tool call: **${settings.guard.hook ? 'on' : 'off'}**. Check of each ticket before its merge: **on**.`,
     `- New dependencies: ${settings.guard.newDependencies}.`,
     ...run.exceptions.map((e) => `- You allowed \`${e.path}\` in ${e.ticket}: "${e.answer}"`),
+    ...(run.checkoutChanges.length ? [`- **Your checkout changed during the run:** ${[...new Set(run.checkoutChanges)].join(', ')}. If you did not do this, an agent did.`] : []),
     ...(denials.length ? [`- The hook stopped ${denials.length} tool calls. The last ones:`, ...denials.slice(-5).map((d) => `  - ${d}`)] : []), '',
     '## Your approvals', '', ...(Object.keys(run.approvals).length ? Object.entries(run.approvals).map(([k, a]) => `- ${k}: "${a.answer}"`) : ['- None. The setup did not ask for one, or no answer is recorded.']), '',
   ].join('\n')
@@ -475,7 +494,7 @@ const commands = {
     const base = requireText(o.base, '--base <branch>')
     const commit = git(root.path, 'rev-parse', '--verify', '--quiet', `${base}^{commit}`)
     if (!commit.ok) refuse(`"${base}" is not a commit. Name a branch that exists. A new repository needs one commit first.`)
-    const run = { id, idea: requireText(o.idea, '--idea'), branch: `factory/${id}`, base, baseCommit: commit.out, started: now(), finished: null, settings, approvals: {}, stages: {}, tickets: [], exceptions: [], gate: null, scenarios: null, log: [] }
+    const run = { id, idea: requireText(o.idea, '--idea'), branch: `factory/${id}`, base, baseCommit: commit.out, started: now(), finished: null, settings, approvals: {}, stages: {}, tickets: [], exceptions: [], checkout: checkoutState(), checkoutChanges: [], gate: null, scenarios: null, log: [] }
     if (git(root.path, 'rev-parse', '--verify', '--quiet', `refs/heads/${run.branch}`).ok) refuse(`Branch ${run.branch} exists. Use a different run name.`)
     ignoreRuns()
     const tree = addTree(run, 'run', run.branch, commit.out)
@@ -568,7 +587,7 @@ const commands = {
       if (Number(must(tree, 'rev-list', '--count', `${run.branch}..HEAD`)) === 0) refuse(`Branch ${branchOf(run, t)} has no new commit. If the builder could not finish, run: fail ${id} --reason <text>`)
       refuseGuardProblems(run, t, must(tree, 'rev-parse', 'HEAD'))
       Object.assign(t, { state: 'built', commit: must(tree, 'rev-parse', 'HEAD'), checks: {} })
-      return `${id} is built at ${t.commit.slice(0, 8)}. Next: test ${id}`
+      return `${id} is built at ${t.commit.slice(0, 8)}. Next: test ${id}${checkoutWarning(run)}`
     })
   },
 
@@ -649,7 +668,7 @@ const commands = {
         const f = ticketOf(fresh, id)
         if (!result.ok) return `The checks fail after the merge, so the merge is undone. The next builder must first merge ${run.branch} into its branch.\n${countTry(fresh, f, 'tests after merge', 'factory.mjs', result.reason)}\n\n${result.tail}`
         f.state = 'done'
-        return `${id} is done.${dropTree(run, id)}\nNext: ${nextStep(fresh)}`
+        return `${id} is done.${dropTree(run, id)}${checkoutWarning(fresh)}\nNext: ${nextStep(fresh)}`
       })
     })
   },
@@ -703,7 +722,10 @@ const commands = {
   },
 
   report() {
-    return `${writeReport(currentRun())}\nNext: gate`
+    return change((run) => {
+      const warning = checkoutWarning(run)
+      return `${writeReport(run)}\nNext: gate${warning}`
+    })
   },
 
   gate() {

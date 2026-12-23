@@ -6,7 +6,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { ALONE, project } from './factory.testkit.mjs'
-import { GUARD } from './guard.mjs'
+import { GUARD, shellWrites } from './guard.mjs'
 
 // Returns "deny: reason", "ask: reason" or "" for no opinion.
 function call(p, tool, input, { agent, session = 's1', cwd = p.dir } = {}) {
@@ -44,6 +44,44 @@ test('a builder writes only in the worktree of its own ticket', (t) => {
   p.ok('allow', 'a', 'eslint.config.js', '--answer', 'yes')
   assert.equal(write(p, join(p.tree('a'), 'eslint.config.js'), o), '')
   assert.match(readFileSync(p.files('guard.log'), 'utf8'), /subagent, Write: You build ticket a/)
+})
+
+test('the same rule holds for a file that a shell command writes', (t) => {
+  const p = building(t)
+  const o = { agent: 'bob1' }
+  const [a, b, home] = [p.tree('a'), p.tree('b'), p.dir].map((x) => x.replaceAll('\\', '/'))
+  for (const c of [
+    `cd "${a}" && sed -i 's/a/b/' src/x.js && npm test 2>&1 | tail -3`,
+    `cd "${a}"; cat >> test/x.test.js <<'EOF'\nconst f = (x) => x > 2\nEOF`,
+    `cat "${home}/README.md"; cd "${a}"; npm test > /dev/null`,
+    'S=$(mktemp -d); cp x.js $S/; cd $S; echo a > x.js',
+  ]) assert.equal(shell(p, c, o), '', c)
+  for (const [c, why] of [
+    [`cd "${b}" && echo x > x.js`, /You build ticket a/],
+    ["sed -i 's/a/b/' check.mjs", /user's checkout/],
+    [`W="${home}"; cd "$W" && rm check.mjs`, /user's checkout/],
+    [`cd "${a}" && echo x > "${home}/x.js"`, /user's checkout/],
+    [`cd "${a}" && mkdir .github && touch .github/ci.yml`, /protected file/],
+    [`cd "${home}" && python - <<'EOF'\nopen('check.mjs','w').write('x')\nEOF`, /user's checkout/],
+    [`cd "${home}" && node -e "require('fs').writeFileSync('check.mjs', '')"`, /user's checkout/],
+  ]) assert.match(shell(p, c, o), why, c)
+  assert.match(shell(p, 'echo x > check.mjs'), /user's checkout/)
+  assert.equal(shell(p, 'git merge-tree --write-tree factory/r1 factory/r1-a'), '')
+  assert.equal(write(p, join(p.dir, '.factory', 'tmp', 'proposals.json')), '')
+  assert.match(write(p, join(p.dir, '.factory', 'tmp', 'x.json'), o), /deny/)
+  // A checker tries a mutation in a copy, not in the ticket.
+  writeFileSync(join(p.tree('a'), 'a.txt'), 'a')
+  p.git(p.tree('a'), 'add', '.')
+  p.git(p.tree('a'), 'commit', '-qm', 'a')
+  p.ok('built', 'a')
+  assert.match(shell(p, `cd "${a}" && sed -i 's/a/b/' a.txt`, { agent: 'carol1' }), /A checker only reads/)
+})
+
+test('shellWrites reads redirects, moves and folders, and leaves out what it cannot know', () => {
+  const writes = (c) => shellWrites(c, process.cwd()).map((f) => f.slice(process.cwd().length + 1).replaceAll('\\', '/'))
+  assert.deepEqual(writes('echo "a > b" > c.txt 2>&1; ls | tee d.txt 2>&1'), ['c.txt', 'd.txt'])
+  assert.deepEqual(writes('cd src && mv a.js b.js; cd $X && rm c.js'), ['src/a.js', 'src/b.js'])
+  assert.deepEqual(writes('git log --format="%h > %s" | grep "x" ; node -e "a => a"'), [])
 })
 
 test('nobody edits the rules or the state of the run, and builders do not see the hidden scenarios', (t) => {

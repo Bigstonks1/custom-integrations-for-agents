@@ -52,6 +52,18 @@ test('a merge conflict goes back to a builder and costs no try', (t) => {
   assert.equal(p.git(p.tree('run'), 'status', '--porcelain'), '')
 })
 
+test('a change in the checkout of the user is found, and the report names it', (t) => {
+  const p = project(t)
+  p.plan(['a'])
+  assert.doesNotMatch(p.build('a', 'a.txt'), /check\.mjs/)
+  writeFileSync(join(p.dir, 'check.mjs'), '// changed by a hidden command\n')
+  p.ok('test', 'a')
+  p.ok('check', 'a', '--by', 'carol', '--pass', '--evidence', 'x')
+  assert.match(p.ok('merge', 'a'), /WARNING: the user's checkout changed[^]*check\.mjs/)
+  p.summary()
+  assert.match(readFileSync(p.files('report.md'), 'utf8'), /Your checkout changed during the run:\*\*[^\n]*check\.mjs/)
+})
+
 test('a ticket that touches what the settings protect stops until the user allows it', (t) => {
   const p = project(t)
   writeFileSync(join(p.dir, 'old.test.js'), "test('x', () => {})\n")

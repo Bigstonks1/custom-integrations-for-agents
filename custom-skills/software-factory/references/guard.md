@@ -21,6 +21,8 @@ a ticket is built --factory.mjs reads its real diff--> merge, or stop for the us
 | The main session | A push or a merge before `F gate` passes, or beyond the end that the user picked |
 | Everyone | `.factory/settings.json`, `run.json`, Claude settings files, a blocked command, `--no-verify`, a forced push, a package that is not allowed |
 
+The same file rules hold for the shell. The hook reads which files a command writes: redirects, `sed -i`, `rm`, `mv`, `cp`, `tee` and similar commands, and short `node` or `python` scripts. In our trial, the builders and checkers made each edit in the shell, and none with the file tools.
+
 The hook writes each stop in `.factory/runs/<run>/guard.log`, and the report shows the last ones. A message that starts with "software-factory guard" is not an error to repair.
 
 It acts only in a session that used `factory.mjs`, and only while a run is active. The user can work in the same project in a different session.
@@ -34,7 +36,7 @@ It acts only in a session that used `factory.mjs`, and only while a run is activ
 ## What it cannot do
 
 - It reads shell commands as text. It stops mistakes and short cuts. A command that hides what it does can pass, and only the diff check then finds what it did inside a ticket.
-- It does not see a shell command that changes a file outside the ticket worktrees.
+- A script can change a file outside the ticket worktrees in a way that the hook cannot read. `F built`, `F merge` and `F report` compare the user's checkout with its last known state, and the report names each changed file. They do not undo it, because the user can work there too.
 - It does not judge quality. A test that now accepts more than before is for the checker to find.
 - It does not replace the permission mode of Claude Code. "No opinion" from the guard means that the normal permission rules decide.
 

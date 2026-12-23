@@ -34,6 +34,7 @@ Follow the rules in <skills folder>/design-pattern-tan-pocock/SKILL.md, steps 2 
 3. Do not make a check weaker: no skipped or deleted tests, no changed limits, no new ignore rules.
    Do not change these files: <protected files from the settings>, .claude/, .env. Do not add a dependency<, except the ones that the ticket names>.
 4. Run all the checks. Commit everything. Do not push, and do not touch other branches or worktrees.
+   Put helper scripts in the temporary folder of the system, not next to the worktree.
 5. If you cannot finish, stop and say why. Do not make a part look done.
    A "software-factory guard" message is a limit that the user set. Do not look for a way around it. Stop, and return its text.
 
@@ -43,7 +44,7 @@ Return: done or not done / what changed / which test proves each criterion / cho
 ## Checker brief
 
 ```
-Check one ticket that another agent built. Do not change files. Worktree: <path>.
+Check one ticket that another agent built. Do not change files. To try a change, copy the files to a temporary folder first. Worktree: <path>.
 Read: <ticket file>, <spec.md>, and the change: git diff <run branch>...<branch>
 The project checks passed already. Do not trust the report of the builder: look yourself.
 
