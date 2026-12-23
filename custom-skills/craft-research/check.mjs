@@ -8,7 +8,7 @@ import { basename } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const MIN_RULES = 3
-const MAX_RULES = 10
+const MAX_RULES = 6
 const LINK = /\]\((https?:\/\/[^\s)]+)\)/g
 const KIND = /^(standard|study|expert|example|skill):\s*\S/i
 const OPINION = /\b(looks?|feels?|sounds?|reads?) (\w+ )?(good|great|nice|clean|right|fine|well|modern|professional|polished|natural)\b|\b(is|are) (\w+ )?(clear|clean|nice|good|readable|intuitive|modern|beautiful|appropriate|easy to \w+|user-friendly)\b/i
@@ -31,6 +31,8 @@ export function briefProblems(topic, text) {
   const problems = []
   for (const name of ['For', 'Looked at']) if (!part(clean, name)) problems.push(`"**${name}:**" is missing or empty`)
   if (!/^## Not settled\s*\n\s*[^\s#]/m.test(clean)) problems.push('The section "## Not settled" is missing or empty. Write "None." if there is nothing')
+  const examples = clean.split(/^## Good examples\s*$/m)[1]?.split(/^## /m)[0] ?? ''
+  if (!/^- .*(\]\(https?:\/\/[^\s)]+\)|`[^`]+`).*\w/m.test(examples)) problems.push('The section "## Good examples" needs at least one work, with a link or a file in backticks, and what makes it good')
   if (rules.length < MIN_RULES || rules.length > MAX_RULES) problems.push(`The brief has ${rules.length} rules. Give ${MIN_RULES} to ${MAX_RULES}`)
   const seen = new Set()
   for (const r of rules) {

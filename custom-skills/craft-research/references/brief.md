@@ -17,6 +17,10 @@ One file for each craft. The name of the file is the topic: small letters, digit
 ### line-charts-2: <the next rule>
 ...
 
+## Good examples
+
+- [<work>](<link>): <what makes it good, that the rules do not say>
+
 ## Not settled
 
 - <Where good sources disagree, or what you could not find. Or: None.>
@@ -25,6 +29,9 @@ One file for each craft. The name of the file is the topic: small letters, digit
 - **The id** is the topic, "-" and a number. A ticket names a rule by its id, so do not change an id later.
 - **Source** starts with its kind: `standard:`, `study:`, `expert:`, `example:` or `skill:`. The first four need a link. For `skill:`, name the skill and its file in backticks.
 - **Check** names an action and a result that a person can see or measure. Words such as "looks good", "is clear" or "feels modern" are not a result.
+
+- **A number that no source gives** has "our limit" next to it.
+- **Good examples** has 1 to 3 works, each with a link, or a file of the project or of a skill in backticks.
 
 | Weak | Strong |
 |---|---|

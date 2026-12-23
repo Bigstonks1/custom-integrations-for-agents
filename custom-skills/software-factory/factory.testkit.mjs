@@ -14,7 +14,7 @@ export const ALONE = {
   writing: 'off', diagrams: 'off', checks: ['node check.mjs'],
 }
 
-const NOTE = '**Symptom:** The check fails.\n**Reproduce:** `node check.mjs`\n**Seen:** broken app\n**Cause:** `check.mjs:2` finds a bad file.\n**Proof:** If the file goes, the check passes. It passed.\n**Ruled out:** none: one check exists.\n**Fix:** cause: the file is gone.\n**Same fault:** No other file.\n**Guards:** none\n**Test:** none: the check finds it.\n'
+const NOTE = '**Symptom:** The check fails.\n**Reproduce:** `node check.mjs`\n**Seen:** broken app\n**Cause:** `check.mjs:2` finds a bad file.\n**Proof:** If the file goes, the check passes. It passed.\n**Ruled out:** none: one check exists.\n**Fix:** cause: the file is gone.\n**Same fault:** No other file.\n**Damage:** none: nothing is saved.\n**Guards:** none\n**Test:** none: the check finds it.\n'
 
 // A project whose check fails when a file named "bad" exists, or when both "left" and "right" exist.
 export function project(t, overrides = {}) {

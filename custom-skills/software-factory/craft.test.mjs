@@ -5,7 +5,7 @@ import { briefProblems } from '../craft-research/check.mjs'
 import { project } from './factory.testkit.mjs'
 
 const rule = (id, check = 'Open the page. Each line has its name at its end.') => `### ${id}: Name each line at its end\n**Source:** skill: \`dataviz/SKILL.md\`, it says this.\n**Check:** ${check}\n`
-const brief = (...rules) => `# Craft: charts\n\n**For:** A user on a phone.\n**Looked at:** One skill.\n\n## Rules\n\n${rules.join('\n')}\n## Not settled\n\n- None.\n`
+const brief = (...rules) => `# Craft: charts\n\n**For:** A user on a phone.\n**Looked at:** One skill.\n\n## Rules\n\n${rules.join('\n')}\n## Good examples\n\n- \`dataviz\`: one clear message.\n\n## Not settled\n\n- None.\n`
 const GOOD = brief(rule('charts-1'), rule('charts-2'), rule('charts-3'))
 const RESEARCH = { stages: { research: 'gaps' }, subagents: { build: 1, check: 1, research: 1 } }
 const DONE = ['stage', 'research', '--result', 'pass', '--evidence', 'the dataviz skill']
@@ -35,6 +35,7 @@ test('a brief needs rules with an id, a source and a check that is not an opinio
     [brief(rule('charts-1', 'The chart looks very clean.'), rule('charts-2'), rule('charts-3')), /opinion \("looks very clean"\)/],
     [brief(rule('charts-1', ''), rule('charts-2'), rule('charts-3')), /"Check" is missing/],
     [GOOD.replace('- None.', ''), /Not settled/],
+    [GOOD.replace('- `dataviz`: one clear message.', '- Nice ones.'), /Good examples/],
     [GOOD.replace('A user on a phone.', ''), /\*\*For:\*\*/],
   ]
   for (const [text, pattern] of wrong) assert.match(briefProblems('charts', text).join('\n'), pattern)

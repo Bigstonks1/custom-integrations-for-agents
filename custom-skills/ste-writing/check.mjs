@@ -98,5 +98,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     for (const e of errors) console.log(`${file}:${e.line}: ${e.what}`)
     for (const h of hints) console.log(`${file}:${h.line}: look: ${h.what}`)
     if (errors.length) process.exitCode = 1
+    else console.log(`${file}: no rule is broken`)
   }
 }

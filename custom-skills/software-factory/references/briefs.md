@@ -38,6 +38,7 @@ Return: the rules in one line each / the pages that you opened / what you could 
 Build one ticket. Work only in this worktree: <path>. Branch: <branch>.
 Read first: <spec.md> (use the interfaces under "Shared modules", and do not change them), GLOSSARY.md if there is one, <ticket file>, CLAUDE.md of the project.
 <Craft rules in the ticket:> Read these rules in <craft folder>: <ids>. The result must meet each one, and a different agent checks it.
+   They are the least that it must do. Read "Good examples" there too, and make something that a person would choose.
    If a rule goes against the ticket or spec.md, the ticket wins. Say so when you return.
 Prepare: <command>. Checks that must pass: <commands>.
 Follow the rules in <skills folder>/design-pattern-tan-pocock/SKILL.md, steps 2 to 6. Do not ask its questions: nobody can answer.
@@ -78,6 +79,7 @@ Would the test fail if the behaviour was wrong? A criterion with no proof fails.
    Is each of these signs for a state that can correctly exist: <signs from F built>? A cause that you cannot confirm is a fail.
 <craft, if the ticket names rules:> For each of these ids, do its "Check" from <craft folder> on the running result: <ids>.
    Open the page, play the sound or read the text. Do not decide from the code alone. Give each id a pass or a fail, and what you saw.
+   A result that breaks only a number marked "our limit" gets a pass and a note. Also say what is dull or weak in the result, although it passes: that is a note.
 <review, if it is on:> Look for bugs, missing error cases, security problems, code outside the ticket,
 tests that now accept more than before,
 and breaks of the rules in <skills folder>/design-pattern-tan-pocock/SKILL.md that apply to these files.

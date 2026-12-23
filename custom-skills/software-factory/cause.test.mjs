@@ -8,7 +8,7 @@ import { project } from './factory.testkit.mjs'
 const NOTE = {
   Symptom: 'The total is wrong.', Reproduce: '`node check.mjs`', Seen: '`expected 3, got 1`', Cause: '`sum.mjs:1` returns the first number only.',
   Proof: 'If the sum stops early, then sum(1, 2) gives 1. I saw 1.', 'Ruled out': 'Wrong input, because a log shows 1 and 2.',
-  Fix: 'cause: the sum adds both numbers.', 'Same fault': 'Searched for "return a". No other place.', Guards: 'none', Test: '`tests/sum.test.mjs`',
+  Fix: 'cause: the sum adds both numbers.', 'Same fault': 'Searched for "return a". No other place.', Damage: 'none: nothing is saved.', Guards: 'none', Test: '`tests/sum.test.mjs`',
 }
 const note = (changes = {}) => `# Cause: wrong total\n\n${Object.entries({ ...NOTE, ...changes }).filter(([, v]) => v !== null).map(([k, v]) => `**${k}:** ${v}`).join('\n')}\n`
 const signs = (path, ...lines) => hidingSigns(lines.map((text, i) => ({ path, line: i + 1, text }))).map((s) => `${s.line} ${s.what}`)

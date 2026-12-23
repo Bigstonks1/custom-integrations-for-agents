@@ -63,6 +63,7 @@ Then:
 1. Write the test first, at a place that runs the real path of the bug. See it fail for the right reason (the `test-rules` skill).
 2. Make the smallest change that removes the cause. Add nothing that "can also help".
 3. Search for the same fault in other places. Correct each one, or report it.
+4. Ask what the bug already damaged: saved data, sent messages, wrong totals. A fix in the code does not repair them. Repair them if the task includes it. If not, report them, because the user can still see the symptom.
 
 If no test can reach the bug, that is a finding about the design. Report it, and suggest `/improve-codebase-architecture`.
 

@@ -369,7 +369,7 @@ function checkCause(run, t, commit) {
   if (note.workaround && run.settings.guard.workarounds !== 'allow' && !t.allowed.includes('workaround')) {
     refuse(`Ticket "${t.id}" is a workaround: ${note.fields.Fix}\n${run.settings.guard.workarounds === 'block' ? 'The settings do not allow one. Fix the cause, or park the ticket.' : `Fix the cause. If that is not possible, ask the user, then run: allow ${t.id} workaround --answer <words>. If the user is away, park the ticket.`}`)
   }
-  return { cause: { file, text: note.fields.Cause, workaround: note.workaround ? note.fields.Fix : null, noTest: t.kind === 'fix' && note.noTest ? note.fields.Test : null }, signs: seen }
+  return { cause: { file, text: note.fields.Cause, damage: /^none:/i.test(note.fields.Damage) ? null : note.fields.Damage, workaround: note.workaround ? note.fields.Fix : null, noTest: t.kind === 'fix' && note.noTest ? note.fields.Test : null }, signs: seen }
 }
 
 // Runs the project checks on the old code with only the new tests. They must fail there, or they do not catch the bug.
@@ -549,7 +549,7 @@ function reportText(run) {
     '## Tickets', '', row('Ticket', 'State', 'Failed tries', 'Tests', 'Acceptance', 'Review'), row('---', '---', '---', '---', '---', '---'),
     ...tickets.map((t) => row(`${t.id}: ${t.title}`, t.state, t.tries, pass(t, 'tests'), pass(t, 'accept'), pass(t, 'review'))), '',
     ...(left.length ? ['## Not done', '', ...left.map((t) => `- **${t.id}**: ${t.reason ?? `waits for ${t.blockedBy.join(', ')}`}`), ''] : []),
-    ...(tickets.some((t) => t.cause) ? ['## Causes', '', ...tickets.filter((t) => t.cause).map((t) => `- **${t.id}**: ${t.cause.text.replace(/\s*\n\s*/g, ' ')}${t.cause.workaround ? ` **WORKAROUND, the cause stays:** ${t.cause.workaround.replace(/\s*\n\s*/g, ' ')}` : ''}${t.cause.noTest ? ` **No test catches it:** ${t.cause.noTest}` : ''}`), ''] : []),
+    ...(tickets.some((t) => t.cause) ? ['## Causes', '', ...tickets.filter((t) => t.cause).map((t) => `- **${t.id}**: ${t.cause.text.replace(/\s*\n\s*/g, ' ')}${t.cause.workaround ? ` **WORKAROUND, the cause stays:** ${t.cause.workaround.replace(/\s*\n\s*/g, ' ')}` : ''}${t.cause.damage ? ` **Already damaged:** ${t.cause.damage.replace(/\s*\n\s*/g, ' ')}` : ''}${t.cause.noTest ? ` **No test catches it:** ${t.cause.noTest}` : ''}`), ''] : []),
     ...(run.craft?.length ? ['## Craft rules', '', ...run.craft.map((r) => {
       const users = tickets.filter((t) => t.craft?.includes(r.id)).map((t) => `${t.id}: ${t.checks.craft ? `pass (${t.checks.craft.by})` : 'not checked'}`)
       return `- **${r.id}**: ${r.rule} ${users.length ? users.join(', ') : '**No ticket used it.**'}`

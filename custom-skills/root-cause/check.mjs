@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { addedLines } from '../comment-rules/check.mjs'
 
-const FIELDS = ['Symptom', 'Reproduce', 'Seen', 'Cause', 'Proof', 'Ruled out', 'Fix', 'Same fault', 'Guards', 'Test']
+const FIELDS = ['Symptom', 'Reproduce', 'Seen', 'Cause', 'Proof', 'Ruled out', 'Fix', 'Same fault', 'Damage', 'Guards', 'Test']
 const GUESS = /\b(probably|maybe|perhaps|possibly|presumably|likely|i think|i guess|not sure|seems to|might|could be)\b/i
 const PLACE = /`([^`\s]+?):(\d+)(?:-\d+)?`/
 const EMPTY = /^(none|n\/a|unknown|todo|tbd|\?|-)?\.?$/i
@@ -61,7 +61,7 @@ export function noteProblems(text, signs = []) {
   for (const name of FIELDS) {
     const value = fields[name]
     if (value === undefined) problems.push(`The field "**${name}:**" is missing`)
-    else if (name !== 'Guards' && EMPTY.test(value)) problems.push(`"${name}" has no answer${['Ruled out', 'Test'].includes(name) ? '. Write "none:" and the reason' : ''}`)
+    else if (name !== 'Guards' && EMPTY.test(value)) problems.push(`"${name}" has no answer${['Ruled out', 'Damage', 'Test'].includes(name) ? '. Write "none:" and the reason' : ''}`)
     else if (/^<[^>]+>\.?$/.test(value)) problems.push(`"${name}" still has the text of the template`)
   }
   for (const name of ['Cause', 'Proof']) {

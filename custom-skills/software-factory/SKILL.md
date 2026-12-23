@@ -87,7 +87,7 @@ Then split the spec into tickets. Write `.factory/runs/<run>/tickets/<id>.md` fo
 ```
 
 - Each ticket is a thin slice through all the layers, and can be checked alone. One agent can finish it in one context.
-- A ticket is blocked only by a ticket that it cannot work without. Two tickets that change the same files also need an order.
+- A ticket is blocked only by a ticket that it cannot work without. Two tickets that change the same files also need an order. A feature whose criteria use behaviour that a `fix` corrects waits for that fix.
 - `kind` is `fix` for a ticket that corrects wrong behaviour, and `feature` for all others. Each bug that a stage finds later is a `fix`.
 - With craft briefs, each ticket file has a line "**Craft rules:**" with the ids that it must meet, or "none:" and the reason. `F plan` lists each rule that no ticket uses.
 - In a new project, ticket 01 makes the app start and the checks pass.
@@ -110,7 +110,9 @@ Repeat until `F ready` names no ticket and nobody builds:
    F check <id> --by <name> --kind accept,review --pass --evidence "<what it saw>"
    F check <id> --by <name> --kind review --fail "<reason that the next builder can use>"
    ```
-   `accept` (each acceptance criterion is true) always runs. `cause` (the cause is true, and the fix removes it) runs for each `fix`, and for each ticket that failed before. Give the checker the cause note, the log of the old code, and the list of signs from `F built`. `craft` runs for each ticket that names craft rules. Its evidence has one result for each id, from the running result and not from the code. `review` (the code is good) runs if review is on. Open the changed files yourself for a sample of the claims.
+   `accept` (each acceptance criterion is true) always runs. `cause` (the cause is true, and the fix removes it) runs for each `fix`, and for each ticket that failed before. Give the checker the cause note, the log of the old code, and the list of signs from `F built`. `craft` runs for each ticket that names craft rules. Its evidence has one result for each id, from the running result and not from the code.
+
+   `review` (the code is good) runs if review is on. Open the changed files yourself for a sample of the claims.
 5. **Merge.** `F merge <id>`. After a conflict, the builder merges the run branch into its branch, and the ticket goes back to 2.
 
 A failed ticket gets a new builder with the reason. That reason is a symptom. The builder must find the cause before it changes the code, as `../root-cause/SKILL.md` says. If two tries fail for the same reason, do not send the same brief again. Read the code and the cause notes yourself. Then correct the ticket, split it, or give the builder a different approach.
