@@ -13,6 +13,9 @@ Do not ask for these. Find them, and use them in the questions:
 - `.claude/skills/verify-*`: is there one? Is there a `map/` in it?
 - `node <self-improve folder>/improve.mjs setup`: is there a setup?
 - The permission mode. If Claude Code asks for each command, the run stops at each question. Tell the user this before the run, and let them choose the mode. Do not change it yourself.
+- Saved ab-test results in `docs/ab-tests/*.md` and `.factory/runs/*/ab-test/*.md`. A pick for a question of this idea is a decision: put it in the plan, and do not ask or test that question again.
+- The files that a ticket must not change without the user: CI, the config of the linter, types and tests, deploy files, secrets. These go in `guard.protectedFiles`.
+- Another hook on `PreToolUse` in the project. The guard works next to it.
 - The size: about how many tickets, and how many of them can run at the same time.
 
 ## 2. Make the questions personal
@@ -24,7 +27,7 @@ Put a fact in each question, and give the reason in the recommended option. The 
 
 Recommend what fits this idea, not always "on". For a change with no screen and one clear design, recommend no ab-test. For work on payments or data that can be lost, recommend review, verify, and an approval before the end.
 
-## 3. Three screens
+## 3. Four screens
 
 Each screen is one `AskUserQuestion` call. Leave out a question only if an earlier answer makes it empty.
 
@@ -43,10 +46,10 @@ Each screen is one `AskUserQuestion` call. Leave out a question only if an earli
 |---|---|---|
 | Self-improve: what happens with the lessons of this run? | `selfImprove` | Nothing (`off`) / Save proposed edits for later (`propose`) / Ask me at the end (`ask`) / Edit alone, with a log and undo (`edit`) |
 | Where does the run end? | `end` | A local branch (`branch`) / An open pull request (`pull-request`) / Merged into `<base>` (`merged`). Offer the last two only if they can work here. |
-| Where do I stop for your approval? (more than one answer) | `approvals` | The plan (`plan`) / The design pick (`design`, only with ab-test) / Before the end (`finish`) / Nowhere |
-| Only if verify is on and there is no `verify-<app>` skill: do I create one? | (none) | Yes: follow `../../create-verification-skill/SKILL.md` before the first ticket, or after the first ticket in a new project / No: verify by hand, with less proof |
+| Where do I stop for your approval? (more than one answer) | `approvals` | The plan (`plan`) / Before the end (`finish`) / Nowhere |
+| Only if verify is on and there is no `verify-<app>` skill: do I create one? | (none) | Yes: follow `../../create-verification-skill/SKILL.md` before the first ticket, or after the first ticket in a new project / No: I test by hand, with less proof, and the report says so |
 
-If ab-test is on and `design` is not picked, say what it means: "I take the version with the best score. The report shows the others."
+If ab-test is on, always add `design` to `approvals`. Tell the user: "I also stop for your pick of the design." If the user cannot be there for it, recommend no ab-test, or a run of `/ab-test` before the factory.
 
 **Screen 3: subagents**
 
@@ -59,6 +62,19 @@ If ab-test is on and `design` is not picked, say what it means: "I take the vers
 
 0 means that the main session does the work. Builders and checkers cannot both be 0.
 
+**Screen 4: limits**
+
+| Question | Setting | Recommend |
+|---|---|---|
+| Do I add a guard hook for the time of the run? It stops an agent that leaves its ticket. | `guard.hook` | Yes. Name the file: `.claude/settings.local.json`. "No" keeps only the check of each ticket before its merge. |
+| A ticket needs a new package. What do I do? | `guard.newDependencies` | `ask`: I ask you, and park the ticket if you are away / `allow` / `block` |
+| Which files must a ticket not change without you? | `guard.protectedFiles` | The files that you found, by name. |
+| How far can the run go? | `limits` | 3 tries for each ticket, and 12 tickets |
+
+These are fixed, and no setting removes them. Tell the user: `.claude/`, `.factory/` and `.env` are protected. A deleted or skipped test stops a ticket. Nobody skips git hooks or forces a push. If the user names a command that must never run, put it in `guard.blockedCommands`.
+
+[`guard.md`](guard.md) says what the guard does and what it cannot do.
+
 If self-improve is on and has no setup, do its setup now (`../../self-improve/SKILL.md`, step 1). Nobody may be there later.
 
 ## 4. Save and confirm
@@ -67,11 +83,20 @@ Write the settings to a temporary file, then run `F settings save <file>`:
 
 ```json
 {
-  "grilling": true, "abTest": true, "review": true, "verify": true, "selfImprove": "propose",
+  "stages": { "grilling": true, "abTest": true, "review": true, "verify": true, "selfImprove": "propose" },
   "approvals": ["plan", "design"], "end": "pull-request",
   "subagents": { "build": 2, "check": 1, "prototype": 3, "verify": 1 },
+  "limits": { "triesPerTicket": 3, "maxTickets": 12 },
+  "guard": {
+    "hook": true,
+    "protectedFiles": [".github/**", "eslint.config.*", "tsconfig*.json"],
+    "blockedCommands": ["npm publish"],
+    "newDependencies": "ask"
+  },
   "checks": ["npm test", "npm run lint"], "prepare": "npm ci"
 }
 ```
 
 `checks` and `prepare` are facts that you found, and the script runs them. Show them with the other settings, because the user must see each command that runs. Then ask one question: "Do I start with these settings?"
+
+If the hook is on, run `F guard show`, show the entry, and ask: "Do I add this hook to `<file>` until the run ends?" The answer on screen 4 is not a yes to this change. After a clear yes: `F guard install --answer "<their words>"`. Then run `F start` as its own command. It refuses if Claude Code does not run the hook.

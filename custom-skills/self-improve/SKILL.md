@@ -1,8 +1,8 @@
 ---
 name: self-improve
-description: Review a session, find lessons that last, and change the skills, project checks or CLAUDE.md so that the next session starts better. Each edit has a snapshot, a log and an undo. Start with /self-improve, /self-improve setup, /self-improve pending, /self-improve undo <id> or /self-improve <transcript path>.
+description: Review a session, find lessons that last, and change the skills, project checks or CLAUDE.md so that the next session starts better. Each edit has a snapshot, a log and an undo. Start with /self-improve, /self-improve setup, /self-improve pending, /self-improve undo <id>, /self-improve redo <id> or /self-improve <transcript path>.
 disable-model-invocation: true
-argument-hint: "[setup | pending | list | undo <id> | <transcript path>]"
+argument-hint: "[setup | pending | list | undo <id> | redo <id> | <transcript path>]"
 ---
 
 # Self-improve
@@ -17,7 +17,7 @@ Make the next session start better than this one. Correct the skill that was in 
 | `/self-improve <transcript path>` | Review that session. |
 | `/self-improve pending` | Go to [Pending](#pending). |
 | `/self-improve setup` | Do the setup again. Show the old answers first. |
-| `/self-improve list` or `undo <id>` | Run `S list`, or `S diff <id>` and then `S undo <id>`. |
+| `/self-improve list`, `undo <id>` or `redo <id>` | Run `S list`. For an undo, run `S diff <id>` and then `S undo <id>`. `S redo <id>` uses an undone edit again. |
 
 ## 1. Setup
 
@@ -102,6 +102,8 @@ Run `S pending`. It shows sessions that no one reviewed, edits from a background
 ## In a software-factory run
 
 The setup of that run says how to work. The targets and the copy always come from the setup here.
+
+**Edits of files in the project go on the run branch, not in the user's checkout.** Run `S` in the run worktree, and edit the project skill there. After `S commit`, also commit it with git on the run branch. The user then reviews it with the rest of the work. To undo it after the run, use `git revert`: the worktree is gone. A lesson for a project check becomes a new ticket, because each code change needs its tests and its checker. If its file is protected, only save it as a proposal.
 
 - `propose`: save the edits with `S propose <file.json> --session <run name>`.
 - `ask`: ask at the end of the run, as in step 3.

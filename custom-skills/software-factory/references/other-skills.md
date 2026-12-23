@@ -8,10 +8,12 @@ A skill with `disable-model-invocation: true` cannot be started with the Skill t
 |---|---|---|
 | `asking-the-user` | How many subagents | The number in `subagents` for that stage |
 | `grilling` | The decisions, the diagram method, the last confirmation | Ask the user. Grilling is the part where the user is there. Its confirmation also approves `spec.md`, not the plan. |
-| `ab-test` | Direction and pick | With `design` in the approvals: ask the user. If not: take the recommendation, with `--by setup`. |
-| `ab-test` | How many versions to build | One. It becomes tickets. |
+| `ab-test` | Direction and pick | Always ask the user, and wait. No setting changes this. |
+| `ab-test` | How many versions to build | One. It becomes tickets. Skip its steps 5 and 6. |
+| `ab-test` | Where the files go | The prototype worktree in `.factory/runs/<run>/ab-test/<slug>/`, and the saved result in `.factory/runs/<run>/ab-test/<slug>.md` |
 | `design-pattern-tan-pocock` | Create or use a `verify-<app>` skill | Use it if verify is on. The setup answered if one is created. |
 | `create-verification-skill` | A yes to its path | The setup gave it. Work in the run worktree, and commit it on the run branch. |
+| `qa` | Create a `verify-<app>` skill | The setup answered. If there is none, do not start `qa`: it stops. Test by hand, as step 6 of SKILL.md says. |
 | `qa` | Which target | `diff`, from the run worktree, against the base |
 | `qa` | Make or update the feature map | If there is a map, update only the rows of the change. If there is none, use the `features/` files, and write in the report that there is no map. |
 | `qa` | Where tickets go, priorities, and a yes to send | Write a proven bug as a factory ticket. Do not send it to a tracker. Critical, high and medium bugs in the change get a ticket now. Put the others in `summary.md`. |

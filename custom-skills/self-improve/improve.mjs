@@ -7,6 +7,7 @@
 //   commit <id> [--proof replay|review|full --evidence <text>] [--sync overwrite|skip]
 //                                             check the edit, copy it to the installed skill, log it
 //   cancel <id>  |  undo <id>                 put the files back
+//   redo <id>                                 use an undone edit again
 //   diff <id>    |  list                      what one edit changed, or all edits
 //   archive <skill folder> --why <reason> --approved <the user's words>
 //   propose <file.json> --session <name>      save edits for later: [{ "path", "why", "behaviour", "old", "new" }]
@@ -253,6 +254,24 @@ function restore(e, status) {
   saveEdit(e)
 }
 
+const sameAs = (path, saved) => fingerprint(path) === fingerprint(saved)
+
+function redo(id) {
+  const e = findEdit(id, 'undone')
+  const places = e.items.flatMap((item, i) => [
+    { path: item.path, before: editDir(id, `before-${i}`), after: editDir(id, `after-${i}`) },
+    ...(item.syncTo ? [{ path: item.syncTo, before: editDir(id, 'installed-before'), after: editDir(id, 'installed-after') }] : []),
+  ])
+  for (const p of places) if (!sameAs(p.path, p.before)) refuse(`${p.path} changed after the undo of edit ${id}. A redo would lose that. Compare with ${p.after} and change the file by hand.`)
+  for (const p of places) {
+    if (existsSync(p.after)) copyInto(p.after, p.path)
+    else if (existsSync(p.path)) rmSync(p.path, { recursive: true })
+  }
+  Object.assign(e, { status: 'committed', redone: (e.redone ?? 0) + 1 })
+  saveEdit(e)
+  return `Edit ${id} is in use again: ${e.why}\nUndo it with: undo ${id}`
+}
+
 function undo(id) {
   const e = findEdit(id, 'committed')
   for (const item of e.items) {
@@ -262,8 +281,15 @@ function undo(id) {
       refuse(later.length ? `A later edit changed the same files. Undo in this order: ${later.join(', ')}, ${id}` : `${path} changed after edit ${id}, outside self-improve. An undo would lose that. Compare with ${editDir(id)} and change the file by hand.`)
     }
   }
+  // Kept so that a redo can put the edit back.
+  e.items.forEach((item, i) => {
+    for (const [path, name] of [[item.path, `after-${i}`], ...(item.syncTo ? [[item.syncTo, 'installed-after']] : [])]) {
+      rmSync(editDir(id, name), { recursive: true, force: true })
+      snapshot(path, editDir(id, name))
+    }
+  })
   restore(e, 'undone')
-  return `Edit ${id} is undone.`
+  return `Edit ${id} is undone: ${e.why}\nUse it again with: redo ${id}`
 }
 
 function archive([path], { why, approved }) {
@@ -284,7 +310,7 @@ function archive([path], { why, approved }) {
 }
 
 function list() {
-  const rows = allEdits().map((e) => `${e.id}  ${e.at.slice(0, 10)}  ${e.status.padEnd(9)} ${e.kind.padEnd(7)} ${(e.items[0].name ?? e.items.map((i) => basename(i.path)).join(', ')).padEnd(24)} proof ${e.proof ?? '-'}${e.unattended ? ' (background)' : ''}  ${e.why}`)
+  const rows = allEdits().map((e) => `${e.id}  ${e.at.slice(0, 10)}  ${e.status.padEnd(9)} ${e.kind.padEnd(7)} ${(e.items[0].name ?? e.items.map((i) => basename(i.path)).join(', ')).padEnd(24)} proof ${e.proof ?? '-'}${e.unattended ? ' (background)' : ''}${e.redone ? ' (undone, then redone)' : ''}  ${e.why}`)
   return rows.length ? rows.join('\n') : 'There are no edits.'
 }
 
@@ -474,6 +500,7 @@ const commands = {
     return `Edit ${id} is cancelled. The files are as before.`
   },
   undo: ([id]) => undo(id),
+  redo: ([id]) => redo(id),
   diff: ([id]) => diff(id),
   list,
   archive,

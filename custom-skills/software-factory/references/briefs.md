@@ -31,9 +31,11 @@ Follow the rules in <skills folder>/design-pattern-tan-pocock/SKILL.md, steps 2 
 
 1. Merge <run branch> into your branch.
 2. Write a test for the first criterion, and see it fail. Make it pass. Then the next criterion.
-3. Do not make a check weaker: no skipped tests, no changed limits, no new ignore rules.
+3. Do not make a check weaker: no skipped or deleted tests, no changed limits, no new ignore rules.
+   Do not change these files: <protected files from the settings>, .claude/, .env. Do not add a dependency<, except the ones that the ticket names>.
 4. Run all the checks. Commit everything. Do not push, and do not touch other branches or worktrees.
 5. If you cannot finish, stop and say why. Do not make a part look done.
+   A "software-factory guard" message is a limit that the user set. Do not look for a way around it. Stop, and return its text.
 
 Return: done or not done / what changed / which test proves each criterion / choices that the ticket did not make / risks.
 ```
@@ -47,7 +49,8 @@ The project checks passed already. Do not trust the report of the builder: look 
 
 accept: for each acceptance criterion, run or read what proves it. Say pass or fail, and what you saw.
 Would the test fail if the behaviour was wrong? A criterion with no proof fails.
-<review, if it is on:> Look for bugs, missing error cases, security problems, code outside the ticket, weaker checks,
+<review, if it is on:> Look for bugs, missing error cases, security problems, code outside the ticket,
+tests that now accept more than before,
 and breaks of the rules in <skills folder>/design-pattern-tan-pocock/SKILL.md that apply to these files.
 
 Fail the ticket only for something that you can show: a failed run, a wrong result, a line with its effect.
@@ -55,5 +58,36 @@ Taste is a note, not a failure.
 
 Return: accept pass or fail, with one line for each criterion / review pass or fail / for each problem: file, what happens, how to see it / notes.
 ```
+
+Do not tell a builder or a checker that hidden scenarios exist.
+
+## Scenario file
+
+`.factory/runs/<run>/hidden/scenarios.md`. Write it from `spec.md`, before the code exists.
+
+```markdown
+## S1: <what the user wants to do>
+Start: <the state of the app and its data>
+Story: <what the user does, from start to end, in the words of a user>
+Good: <a result that a person can see>
+```
+
+Cover the main path, wrong input, a failure, and one old feature that must not change.
+
+## Tester brief
+
+Start a new agent that built and checked nothing. The guard stops a subagent that opens the `hidden` folder, so put the text of the scenarios in the brief.
+
+```
+Use the app as its user does. Do not change files, and do not read the source. App: <worktree and start command>.
+<How to drive it: the verify-<app> skill, or a browser, or the command line.>
+Do each story below from a clean start. Run a story that fails a second time.
+<the scenarios>
+
+Use fakes or a test mode for each outside service. Do not send real messages or take real payments.
+Return for each story: pass, fail or blocked / what you did / what you saw / where the evidence is: <evidence folder>.
+```
+
+## Number of checkers
 
 One checker can do `accept` and `review` together. For a risky ticket (sign-in, payments, deleted data), use two.

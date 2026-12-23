@@ -3,10 +3,14 @@
 //   settings                                  show the saved settings and their confirm code
 //   settings save <file.json>                 check the settings, then save them
 //   settings apply --confirm <code>           use the saved settings in the active run
+//   guard show | guard install --answer <the user's words> | guard remove
+//                                             the hook that checks each tool call during a run
 //   start <run> --idea <text> --base <branch> --confirm <code>
 //   status                                    the run, its tickets and the next step
 //   plan <tickets.json>                       add tickets: [{ "id", "title", "blockedBy": [] }]
-//   approve plan|design|finish|incomplete --answer <the user's words>
+//   approve plan|design|scenarios|finish|incomplete --answer <the user's words>
+//   allow <ticket> <file or glob> --answer <the user's words>
+//                                             let one ticket change a protected file or add a dependency
 //   ready                                     tickets that can start now
 //   take <ticket> --builder <name>            make the worktree and branch for one try
 //   built <ticket>                            the builder committed: lock that commit for the checks
@@ -16,7 +20,7 @@
 //   release <ticket> --reason <text>          the builder stopped for an outside cause: not a try
 //   merge <ticket>                            merge into the run branch, and run the checks again
 //   park <ticket> --reason <text>  |  unpark <ticket> --answer <the user's words>
-//   stage grilling|abTest|review|verify|selfImprove --result pass|fail|skipped --evidence <text>
+//   stage grilling|abTest|review|verify|selfImprove --result pass|fail|skipped --evidence <text> [--method skill|hand]
 //   report                                    write report.md from summary.md and the recorded facts
 //   gate                                      may the run be delivered?
 //   finish --result <branch, PR link or merge commit>  |  abandon --answer <the user's words>
@@ -24,11 +28,11 @@
 // Run it in the project, not in a ticket worktree. An error says what to do next.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
+import { DEPENDENCY_CHOICES, diffProblems, globMatch, GUARD, isRunNote, MATCHER, sessionsDir } from './guard.mjs'
 
-const MAX_TRIES = 3
 const SWITCHES = { grilling: 'Grilling', abTest: 'A/B test of design questions', review: 'Code review', verify: 'Verify and QA', selfImprove: 'Self-improve' }
 const IMPROVE_MODES = ['off', 'propose', 'ask', 'edit']
 const APPROVALS = ['plan', 'design', 'finish']
@@ -38,23 +42,35 @@ const NAME = /^[a-z0-9][a-z0-9-]{0,40}$/
 class Refusal extends Error {}
 const refuse = (message) => { throw new Refusal(message) }
 const now = () => new Date().toISOString()
-const isOn = (settings, name) => (name === 'selfImprove' ? settings.selfImprove !== 'off' : settings[name] === true)
+const isOn = (settings, name) => (name === 'selfImprove' ? settings.stages.selfImprove !== 'off' : settings.stages[name] === true)
+const maxTries = (run) => run.settings.limits.triesPerTicket
 
 // ---------- rules without files or git ----------
 
 function settingsProblems(s) {
   if (!s || typeof s !== 'object' || Array.isArray(s)) return ['The settings must be one JSON object.']
   const problems = []
-  const known = [...Object.keys(SWITCHES), 'approvals', 'end', 'subagents', 'checks', 'prepare']
-  for (const key of Object.keys(s)) if (!known.includes(key)) problems.push(`"${key}" is not a setting. Use: ${known.join(', ')}.`)
-  for (const key of ['grilling', 'abTest', 'review', 'verify']) if (typeof s[key] !== 'boolean') problems.push(`"${key}" must be true or false.`)
-  if (!IMPROVE_MODES.includes(s.selfImprove)) problems.push(`"selfImprove" must be one of: ${IMPROVE_MODES.join(', ')}.`)
+  const onlyKnown = (value, known, prefix = '') => {
+    for (const key of Object.keys(value)) if (!known.includes(key)) problems.push(`"${prefix}${key}" is not a setting. Use: ${known.join(', ')}.`)
+  }
+  onlyKnown(s, ['stages', 'approvals', 'end', 'subagents', 'limits', 'guard', 'checks', 'prepare'])
+  const [stages, limits, guard] = ['stages', 'limits', 'guard'].map((k) => (s[k] && typeof s[k] === 'object' ? s[k] : {}))
+  onlyKnown(stages, Object.keys(SWITCHES), 'stages.')
+  onlyKnown(limits, ['triesPerTicket', 'maxTickets'], 'limits.')
+  onlyKnown(guard, ['hook', 'protectedFiles', 'blockedCommands', 'newDependencies'], 'guard.')
+  for (const key of ['grilling', 'abTest', 'review', 'verify']) if (typeof stages[key] !== 'boolean') problems.push(`"stages.${key}" must be true or false.`)
+  for (const [key, most] of [['triesPerTicket', 10], ['maxTickets', 100]]) if (!Number.isInteger(limits[key]) || limits[key] < 1 || limits[key] > most) problems.push(`"limits.${key}" must be a whole number from 1 to ${most}.`)
+  if (typeof guard.hook !== 'boolean') problems.push('"guard.hook" must be true or false.')
+  for (const key of ['protectedFiles', 'blockedCommands']) if (!Array.isArray(guard[key]) || guard[key].some((x) => typeof x !== 'string' || !x.trim())) problems.push(`"guard.${key}" must be a list of texts. Use [] for none.`)
+  if (!DEPENDENCY_CHOICES.includes(guard.newDependencies)) problems.push(`"guard.newDependencies" must be one of: ${DEPENDENCY_CHOICES.join(', ')}.`)
+  if (stages.abTest && Array.isArray(s.approvals) && !s.approvals.includes('design')) problems.push('ab-test is on, so "approvals" must have "design": the user always picks the design.')
+  if (!IMPROVE_MODES.includes(stages.selfImprove)) problems.push(`"stages.selfImprove" must be one of: ${IMPROVE_MODES.join(', ')}.`)
   if (!Array.isArray(s.approvals) || s.approvals.some((a) => !APPROVALS.includes(a))) problems.push(`"approvals" must be a list from: ${APPROVALS.join(', ')}. Use [] for none.`)
   if (!ENDS.includes(s.end)) problems.push(`"end" must be one of: ${ENDS.join(', ')}.`)
   if (!Array.isArray(s.checks) || !s.checks.length || s.checks.some((c) => typeof c !== 'string' || !c.trim())) problems.push('"checks" must list at least one command, for example ["npm test"]. Build with tests always runs.')
   if (s.prepare !== undefined && typeof s.prepare !== 'string') problems.push('"prepare" must be one command as text, for example "npm ci".')
   const counts = s.subagents ?? {}
-  const needed = ['build', 'check', ...(s.abTest ? ['prototype'] : []), ...(s.verify ? ['verify'] : [])]
+  const needed = ['build', 'check', ...(stages.abTest ? ['prototype'] : []), ...(stages.verify ? ['verify'] : [])]
   for (const key of needed) if (!Number.isInteger(counts[key]) || counts[key] < 0 || counts[key] > 10) problems.push(`"subagents.${key}" must be a whole number from 0 to 10. 0 means that the main session does it.`)
   if (counts.build === 0 && counts.check === 0) problems.push('"subagents.build" and "subagents.check" cannot both be 0: the builder would be the only checker. Set one of them to 1 or more.')
   return problems
@@ -100,7 +116,7 @@ function stuckTickets(tickets) {
   return tickets.filter((t) => t.state === 'todo' && blocked(t))
 }
 
-const checkKinds = (settings) => ['tests', 'accept', ...(settings.review ? ['review'] : [])]
+const checkKinds = (settings) => ['tests', 'accept', ...(settings.stages.review ? ['review'] : [])]
 const missingChecks = (run, t) => checkKinds(run.settings).filter((k) => !t.checks[k])
 const needsPlanApproval = (run, t) => run.settings.approvals.includes('plan') && !(run.approvals.plan?.tickets ?? []).includes(t.id)
 
@@ -109,11 +125,12 @@ function countTry(run, t, kind, by, reason) {
   t.failures.push({ try: t.tries, kind, by, reason, commit: t.commit })
   t.checks = {}
   t.builder = t.commit = null
-  t.state = t.tries >= MAX_TRIES ? 'parked' : 'todo'
-  if (t.state === 'parked') t.reason = `${MAX_TRIES} tries failed. Last: ${kind}: ${reason}`
+  const most = maxTries(run)
+  t.state = t.tries >= most ? 'parked' : 'todo'
+  if (t.state === 'parked') t.reason = `${most} tries failed. Last: ${kind}: ${reason}`
   return t.state === 'parked'
-    ? `${t.id}: try ${t.tries} of ${MAX_TRIES} failed. The ticket is parked. Continue with: ready`
-    : `${t.id}: try ${t.tries} of ${MAX_TRIES} failed. Give the reason to the next builder: take ${t.id} --builder <name>`
+    ? `${t.id}: try ${t.tries} of ${most} failed. The ticket is parked. Continue with: ready`
+    : `${t.id}: try ${t.tries} of ${most} failed. Give the reason to the next builder: take ${t.id} --builder <name>`
 }
 
 const openStages = (run) => ['review', 'verify', 'selfImprove'].filter((n) => isOn(run.settings, n) && !run.stages[n])
@@ -121,9 +138,9 @@ const openStages = (run) => ['review', 'verify', 'selfImprove'].filter((n) => is
 function nextStep(run) {
   const { settings, tickets, stages } = run
   const list = (ts) => ts.map((t) => t.id).join(', ')
-  if (settings.grilling && !stages.grilling) return 'Grill the user, write spec.md, then: stage grilling --result pass --evidence <path>'
-  if (settings.abTest && !stages.abTest) return 'Test the open design questions with ab-test, or skip it if there are none, then: stage abTest --result pass|skipped --evidence <pick or reason>'
-  if (!tickets.length) return 'Write the ticket files, then: plan <tickets.json>'
+  if (settings.stages.grilling && !stages.grilling) return 'Grill the user, write spec.md, then: stage grilling --result pass --evidence <path>'
+  if (settings.stages.abTest && !stages.abTest) return 'Test the open design questions with ab-test, or skip it if there are none, then: stage abTest --result pass|skipped --evidence <pick or reason>'
+  if (!tickets.length) return `Write ${settings.stages.verify ? 'hidden/scenarios.md and ' : ''}the ticket files, then: plan <tickets.json>`
   const open = tickets.filter((t) => ['todo', 'building', 'built'].includes(t.state))
   const waiting = open.filter((t) => needsPlanApproval(run, t))
   if (waiting.length) return `Show the user the plan (${list(waiting)}), then: approve plan --answer <words>`
@@ -141,7 +158,7 @@ function nextStep(run) {
 // ---------- files and git ----------
 
 function git(cwd, ...args) {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true })
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024 })
   if (r.error) refuse('git did not start. Install git, or keep the run by hand (see "Without Node or git" in SKILL.md).')
   return { ok: r.status === 0, out: r.stdout.trim(), err: (r.stderr || r.stdout).trim() }
 }
@@ -265,6 +282,8 @@ function addTree(run, name, branch, from) {
   return path
 }
 
+const runTree = (run) => addTree(run, 'run', run.branch)
+
 function dropTree(run, name) {
   const path = treeOf(run, name)
   if (!existsSync(path)) return ''
@@ -277,13 +296,67 @@ function sameCommit(run, t) {
   if (must(root.path, 'rev-parse', branchOf(run, t)) !== t.commit) refuse(`Branch ${branchOf(run, t)} changed after "built". Run: built ${t.id}, then do the checks again.`)
 }
 
+// ---------- guard ----------
+
+// The same rules as the hook, on what the ticket really changed.
+function guardProblems(run, t, commit) {
+  const base = must(root.path, 'merge-base', run.branch, commit)
+  return diffProblems((...args) => must(root.path, ...args), run.settings, base, commit, t.allowed)
+}
+
+function refuseGuardProblems(run, t, commit) {
+  const problems = guardProblems(run, t, commit)
+  if (problems.length) refuse(`Ticket "${t.id}" changes something that needs the user:\n- ${problems.map((p) => p.what).join('\n- ')}\nIf the ticket does not need it, the builder removes it. If it does, ask the user, then run: allow ${t.id} <file> --answer <words>. If the user is away, park the ticket.`)
+}
+
+// Code reaches the run branch only through "merge". Notes and project skills can be committed directly.
+function directChanges(run) {
+  const merged = run.tickets.filter((t) => t.state === 'done').map((t) => t.commit)
+  const commits = must(root.path, 'rev-list', '--first-parent', '--parents', `${run.baseCommit}..${run.branch}`).split('\n').filter(Boolean).map((l) => l.split(' '))
+  return commits.filter(([, , second]) => !second || !merged.includes(second)).flatMap(([commit, first]) => changedFiles(first, commit).filter((f) => !isRunNote(run.settings, f)).map((f) => `${f} (${commit.slice(0, 8)})`))
+}
+const changedFiles = (from, to) => must(root.path, 'diff', '--no-renames', '--name-only', '-z', from, to).split('\0').filter(Boolean)
+
+const claudeSettings = () => join(root.path, '.claude', 'settings.local.json')
+const guardEntry = () => ({ matcher: MATCHER, hooks: [{ type: 'command', command: 'node', args: [GUARD, root.path], timeout: 20, onFailure: 'block' }] })
+const isGuard = (group) => group?.hooks?.some((h) => h.args?.some((a) => /software-factory[\\/]guard\.mjs$/.test(a)))
+
+function setGuard(install) {
+  const file = claudeSettings()
+  if (!install && !existsSync(file)) return
+  const value = existsSync(file) ? readJson(file) : {}
+  const others = (value.hooks?.PreToolUse ?? []).filter((g) => !isGuard(g))
+  if (!install && others.length === (value.hooks?.PreToolUse ?? []).length) return
+  value.hooks = { ...value.hooks, PreToolUse: install ? [...others, guardEntry()] : others }
+  if (!value.hooks.PreToolUse.length) delete value.hooks.PreToolUse
+  if (!Object.keys(value.hooks).length) delete value.hooks
+  if (!Object.keys(value).length) return rmSync(file)
+  mkdirSync(join(file, '..'), { recursive: true })
+  writeJson(file, value)
+}
+
+// The hook leaves a mark before each command of this script. No new mark means that Claude Code does not run it.
+function requireGuard(settings) {
+  if (!settings.guard.hook) return
+  const marks = existsSync(sessionsDir(root.path)) ? readdirSync(sessionsDir(root.path)).map((f) => statSync(join(sessionsDir(root.path), f)).mtimeMs) : []
+  if (Math.max(0, ...marks) > Date.now() - 10 * 60_000) return
+  refuse(existsSync(claudeSettings()) && readJson(claudeSettings()).hooks?.PreToolUse?.some(isGuard)
+    ? 'The guard hook is installed, but it did not run. Ask the user to look at /hooks, or to start Claude Code again and use /software-factory resume.'
+    : "The settings say that the guard hook is on, but it is not installed. Show the user: guard show. After their yes: guard install --answer <words>. If they say no, save the settings with \"hook\": false.")
+}
+
 // ---------- commands ----------
 
 const label = (s) => [
-  ...Object.entries(SWITCHES).map(([k, name]) => `${name}: ${k === 'selfImprove' ? s[k] : s[k] ? 'on' : 'off'}`),
+  ...Object.entries(SWITCHES).map(([k, name]) => `${name}: ${k === 'selfImprove' ? s.stages[k] : s.stages[k] ? 'on' : 'off'}`),
   `Needs your approval: ${s.approvals.join(', ') || 'nothing'}`,
   `Ends at: ${s.end}`,
   `Subagents: ${Object.entries(s.subagents).map(([k, v]) => `${k} ${v}`).join(', ')}`,
+  `Limits: ${s.limits.triesPerTicket} tries for each ticket, ${s.limits.maxTickets} tickets`,
+  `Guard hook on each tool call: ${s.guard.hook ? 'on' : 'off (only the check before each merge)'}`,
+  `Protected files: ${s.guard.protectedFiles.join(', ') || 'only the fixed ones'}`,
+  `Blocked commands: ${s.guard.blockedCommands.join(' ; ') || 'only the fixed ones'}`,
+  `New dependencies: ${s.guard.newDependencies}`,
   `Checks: ${s.checks.join(' ; ')}`,
   `Prepare a worktree with: ${s.prepare || 'nothing'}`,
 ].join('\n')
@@ -300,7 +373,11 @@ function deliveryProblems(run) {
   if (unfinished.length) problems.push(`These tickets are not finished: ${unfinished.map((t) => t.id).join(', ')}. Run: status`)
   for (const n of openStages(run)) problems.push(`Stage ${n} is on, but has no result. Do it, then run: stage ${n} --result <pass|fail|skipped> --evidence <text>`)
   const head = git(root.path, 'rev-parse', run.branch).out
-  if (stages.verify?.result === 'pass' && stages.verify.commit !== head) problems.push('The run branch changed after verify. Verify the change, then run: stage verify again.')
+  if (stages.verify?.result === 'pass' && stages.verify.commit !== head && changedFiles(stages.verify.commit, head).some((f) => !isRunNote(settings, f))) problems.push('The run branch changed after verify. Verify the change, then run: stage verify again.')
+  const lost = tickets.filter((t) => t.state === 'done' && !git(root.path, 'merge-base', '--is-ancestor', t.commit, run.branch).ok)
+  if (lost.length) problems.push(`These tickets are "done", but their commits are not in the run branch: ${lost.map((t) => `${t.id} (${t.commit.slice(0, 8)})`).join(', ')}. In the run worktree, merge that commit and run the checks.`)
+  const direct = lost.length ? [] : directChanges(run)
+  if (direct.length) problems.push(`These files reached the run branch without a ticket and its checks: ${direct.slice(0, 8).join(', ')}. Undo those commits with git revert, and make a ticket.`)
   const incomplete = tickets.some((t) => t.state !== 'done') || Object.values(stages).some((s) => s.result === 'fail')
   if (!tickets.some((t) => t.state === 'done') && settings.end !== 'branch') problems.push('No ticket is done, so there is nothing to deliver. Tell the user, then run: abandon')
   if (settings.end === 'merged' && incomplete && !approvals.incomplete) problems.push('A ticket is not done or a stage failed. Do not merge. Ask the user, then run: approve incomplete --answer <words>')
@@ -314,9 +391,10 @@ function reportText(run) {
   const { settings, tickets, stages } = run
   const off = Object.keys(SWITCHES).filter((k) => !isOn(settings, k))
   const row = (...cells) => `| ${cells.map((c) => String(c ?? '').replaceAll('|', '\\|').replace(/\s*\n\s*/g, ' ')).join(' | ')} |`
-  const pass = (t, k) => (t.checks[k] ? `pass (${t.checks[k].by})` : k === 'review' && !settings.review ? 'OFF' : '-')
+  const pass = (t, k) => (t.checks[k] ? `pass (${t.checks[k].by})` : k === 'review' && !settings.stages.review ? 'OFF' : '-')
   const failures = tickets.flatMap((t) => t.failures.map((f) => `- ${t.id}, try ${f.try}, ${f.kind} (${f.by}): ${f.reason}`))
   const left = tickets.filter((t) => t.state !== 'done')
+  const denials = existsSync(runDir(run, 'guard.log')) ? readFileSync(runDir(run, 'guard.log'), 'utf8').trim().split('\n') : []
   return [
     `# Factory report: ${run.idea}`, '',
     `Run \`${run.id}\`. Branch \`${run.branch}\`, from \`${run.base}\` at \`${run.baseCommit.slice(0, 8)}\`. Result: ${run.finished?.result ?? 'not delivered yet'}.`, '',
@@ -326,7 +404,12 @@ function reportText(run) {
     ...tickets.map((t) => row(`${t.id}: ${t.title}`, t.state, t.tries, pass(t, 'tests'), pass(t, 'accept'), pass(t, 'review'))), '',
     ...(left.length ? ['## Not done', '', ...left.map((t) => `- **${t.id}**: ${t.reason ?? `waits for ${t.blockedBy.join(', ')}`}`), ''] : []),
     ...(failures.length ? ['## Failed tries', '', ...failures, ''] : []),
-    '## Stages', '', ...(Object.keys(stages).length ? Object.entries(stages).map(([k, s]) => `- ${SWITCHES[k]}: **${s.result}**. ${s.evidence}`) : ['- None recorded.']), '',
+    '## Stages', '', ...(Object.keys(stages).length ? Object.entries(stages).map(([k, s]) => `- ${SWITCHES[k]}: **${s.result}**${s.method === 'hand' ? ', **by hand**: there was no `verify-<app>` skill, so this proof is weaker' : ''}. ${s.evidence}`) : ['- None recorded.']), '',
+    '## Guard', '',
+    `- Hook on each tool call: **${settings.guard.hook ? 'on' : 'off'}**. Check of each ticket before its merge: **on**.`,
+    `- New dependencies: ${settings.guard.newDependencies}.`,
+    ...run.exceptions.map((e) => `- You allowed \`${e.path}\` in ${e.ticket}: "${e.answer}"`),
+    ...(denials.length ? [`- The hook stopped ${denials.length} tool calls. The last ones:`, ...denials.slice(-5).map((d) => `  - ${d}`)] : []), '',
     '## Your approvals', '', ...(Object.keys(run.approvals).length ? Object.entries(run.approvals).map(([k, a]) => `- ${k}: "${a.answer}"`) : ['- None. The setup did not ask for one, or no answer is recorded.']), '',
   ].join('\n')
 }
@@ -335,6 +418,12 @@ function writeReport(run) {
   if (!existsSync(runDir(run, 'summary.md'))) refuse(`Write ${runDir(run, 'summary.md')} first. SKILL.md, step 7, says what goes in it.`)
   writeFileSync(runDir(run, 'report.md'), reportText(run))
   return runDir(run, 'report.md')
+}
+
+function scenariosHash(run) {
+  const file = runDir(run, 'hidden', 'scenarios.md')
+  const text = existsSync(file) ? readFileSync(file, 'utf8').replaceAll('\r\n', '\n').trim() : ''
+  return text ? createHash('sha256').update(text).digest('hex') : null
 }
 
 const wrongCode = 'The confirm code is wrong or missing. Run: settings. Show the result to the user, and use the new code after their yes.'
@@ -359,21 +448,38 @@ const commands = {
     return s ? `${label(s)}\n\nShow this to the user. After their yes: start <run> --confirm ${confirmCode(s)}` : 'There are no saved settings. Do the setup, then run: settings save <file.json>'
   },
 
+  guard([action], o) {
+    if (action === 'show') return `This goes into ${claudeSettings()} for the time of the run. "finish" and "abandon" remove it.\n${JSON.stringify({ hooks: { PreToolUse: [guardEntry()] } }, null, 2)}`
+    if (action === 'install') {
+      requireText(o.answer, "--answer <the user's clear yes to this change of their settings file>")
+      ignoreRuns()
+      if (existsSync(claudeSettings())) copyFileSync(claudeSettings(), at('runs', 'claude-settings.before.json'))
+      setGuard(true)
+      return `The guard is installed in ${claudeSettings()}. Next: start`
+    }
+    if (action !== 'remove') refuse('Use: guard show, guard install or guard remove')
+    const run = activeRun()
+    if (run?.settings.guard.hook) refuse(`Run "${run.id}" is active, and its settings say that the guard is on. The user can change the settings, or end the run.`)
+    setGuard(false)
+    return 'The guard is removed.'
+  },
+
   start([id], o) {
     if (!NAME.test(id ?? '')) refuse('Give the run a short name with small letters, digits and "-": start <run>')
     const settings = savedSettings() ?? refuse('There are no saved settings. Do the setup first.')
     if (o.confirm !== confirmCode(settings)) refuse(wrongCode)
+    requireGuard(settings)
     const active = activeRun()
     if (active) refuse(`Run "${active.id}" is active. Continue it (status), or end it (abandon --answer <words>).`)
     if (existsSync(at('runs', id))) refuse(`Run "${id}" exists. Use a different name.`)
     const base = requireText(o.base, '--base <branch>')
     const commit = git(root.path, 'rev-parse', '--verify', '--quiet', `${base}^{commit}`)
     if (!commit.ok) refuse(`"${base}" is not a commit. Name a branch that exists. A new repository needs one commit first.`)
-    const run = { id, idea: requireText(o.idea, '--idea'), branch: `factory/${id}`, base, baseCommit: commit.out, started: now(), finished: null, settings, approvals: {}, stages: {}, tickets: [], log: [] }
+    const run = { id, idea: requireText(o.idea, '--idea'), branch: `factory/${id}`, base, baseCommit: commit.out, started: now(), finished: null, settings, approvals: {}, stages: {}, tickets: [], exceptions: [], gate: null, scenarios: null, log: [] }
     if (git(root.path, 'rev-parse', '--verify', '--quiet', `refs/heads/${run.branch}`).ok) refuse(`Branch ${run.branch} exists. Use a different run name.`)
     ignoreRuns()
     const tree = addTree(run, 'run', run.branch, commit.out)
-    mkdirSync(runDir(run, 'tickets'), { recursive: true })
+    for (const folder of ['tickets', 'evidence', 'hidden']) mkdirSync(runDir(run, folder), { recursive: true })
     writeJson(runDir(run, 'run.json'), run)
     const dirty = git(root.path, 'status', '--porcelain', '--untracked-files=no').out
     return `Run ${id} started.\nRun branch: ${run.branch}\nRun worktree: ${tree}\nNotes, spec and tickets: ${runDir(run)}${dirty ? '\nWARNING: your checkout has changes that are not committed. The run does not see them. Tell the user.' : ''}\nNext: ${nextStep(run)}`
@@ -381,33 +487,39 @@ const commands = {
 
   status() {
     const run = currentRun()
-    const lines = run.tickets.map((t) => `  ${t.id.padEnd(24)} ${t.state.padEnd(9)} failed tries ${t.tries}/${MAX_TRIES}${t.builder ? `  builder ${t.builder}` : ''}${t.blockedBy.length ? `  after ${t.blockedBy.join(', ')}` : ''}${t.reason ? `\n      ${t.reason}` : ''}`)
+    const tree = runTree(run)
+    const lines = run.tickets.map((t) => `  ${t.id.padEnd(24)} ${t.state.padEnd(9)} failed tries ${t.tries}/${maxTries(run)}${t.builder ? `  builder ${t.builder}` : ''}${t.blockedBy.length ? `  after ${t.blockedBy.join(', ')}` : ''}${t.reason ? `\n      ${t.reason}` : ''}`)
     const stages = Object.entries(run.stages).map(([k, s]) => `${k} ${s.result}`).join(', ')
-    return [`Run ${run.id}: ${run.idea}`, label(run.settings), `Files: ${runDir(run)}`, `Run worktree: ${treeOf(run, 'run')}`, 'Tickets:', ...(lines.length ? lines : ['  none']), `Stages: ${stages || 'none'}`, `Next: ${nextStep(run)}`].join('\n')
+    return [`Run ${run.id}: ${run.idea}`, label(run.settings), `Files: ${runDir(run)}`, `Run worktree: ${tree}`, 'Tickets:', ...(lines.length ? lines : ['  none']), `Stages: ${stages || 'none'}`, `Next: ${nextStep(run)}`].join('\n')
   },
 
   plan([file]) {
     const added = readJson(file ?? refuse('Name the file: plan <tickets.json>'))
     return change((run) => {
-      for (const n of ['grilling', 'abTest']) if (run.settings[n] && !run.stages[n]) refuse(`${SWITCHES[n]} is on, but has no result. The plan needs it. Do it, then run: stage ${n} --result pass|skipped --evidence <text>`)
+      for (const n of ['grilling', 'abTest']) if (run.settings.stages[n] && !run.stages[n]) refuse(`${SWITCHES[n]} is on, but has no result. The plan needs it. Do it, then run: stage ${n} --result pass|skipped --evidence <text>`)
       const problems = planProblems(run.tickets, added)
+      const most = run.settings.limits.maxTickets
+      if (run.tickets.length + (added?.length ?? 0) > most) problems.push(`The limit is ${most} tickets, and this makes ${run.tickets.length + added.length}. Ask the user which part to do first, or for a higher limit.`)
+      if (run.settings.stages.verify && !scenariosHash(run)) problems.push(`Write ${runDir(run, 'hidden', 'scenarios.md')} first, from spec.md. The scenarios must exist before the code.`)
       for (const t of problems.length ? [] : added) {
         const path = runDir(run, 'tickets', `${t.id}.md`)
         if (!existsSync(path)) problems.push(`Write ${path} first.`)
         else if (!/^\s*- \[ \] \S/m.test(readFileSync(path, 'utf8'))) problems.push(`${path} has no acceptance criterion. Add lines that start with "- [ ] ".`)
       }
       if (problems.length) refuse(`The plan is not saved:\n- ${problems.join('\n- ')}`)
-      for (const t of added) run.tickets.push({ id: t.id, title: t.title.trim(), blockedBy: t.blockedBy, state: 'todo', tries: 0, builder: null, commit: null, checks: {}, failures: [] })
+      for (const t of added) run.tickets.push({ id: t.id, title: t.title.trim(), blockedBy: t.blockedBy, state: 'todo', tries: 0, builder: null, commit: null, checks: {}, failures: [], allowed: [] })
+      run.scenarios ??= scenariosHash(run)
       return `${added.length} tickets added. Next: ${nextStep(run)}`
     })
   },
 
   approve([what], o) {
-    if (![...APPROVALS, 'incomplete'].includes(what)) refuse('Use: approve plan|design|finish|incomplete')
+    if (![...APPROVALS, 'scenarios', 'incomplete'].includes(what)) refuse('Use: approve plan|design|scenarios|finish|incomplete')
     const answer = requireText(o.answer, "--answer <the user's words>")
     return change((run) => {
       if (what === 'plan' && !run.tickets.length) refuse('There is no plan to approve. Run first: plan <tickets.json>')
       if (what === 'finish' && !existsSync(runDir(run, 'report.md'))) refuse('Show the user the report first. Run: report')
+      if (what === 'scenarios') run.scenarios = scenariosHash(run)
       run.approvals[what] = { answer, at: now(), ...(what === 'plan' ? { tickets: run.tickets.map((t) => t.id) } : {}), ...(what === 'finish' ? { commit: must(root.path, 'rev-parse', run.branch) } : {}) }
       return `Recorded. Next: ${nextStep(run)}`
     })
@@ -429,6 +541,7 @@ const commands = {
   take([id], o) {
     const builder = requireText(o.builder, '--builder <name>')
     return change((run) => {
+      requireGuard(run.settings)
       const t = ticketOf(run, id)
       if (needsPlanApproval(run, t)) refuse(`The user has not approved ticket "${id}". Show the plan, then run: approve plan --answer <words>`)
       if (t.state === 'parked') refuse(`Ticket "${id}" is parked: ${t.reason} Only the user can start it again: unpark ${id} --answer <words>`)
@@ -440,7 +553,7 @@ const commands = {
       const tree = addTree(run, t.id, branchOf(run, t), run.branch)
       Object.assign(t, { state: 'building', builder })
       const last = t.failures.at(-1)
-      return [`${id}: try ${t.tries + 1} of ${MAX_TRIES}, builder ${builder}.`, `Worktree: ${tree}`, `Branch: ${branchOf(run, t)}`, `Ticket: ${runDir(run, 'tickets', `${id}.md`)}`,
+      return [`${id}: try ${t.tries + 1} of ${maxTries(run)}, builder ${builder}.`, `Worktree: ${tree}`, `Branch: ${branchOf(run, t)}`, `Ticket: ${runDir(run, 'tickets', `${id}.md`)}`,
         ...(run.settings.prepare ? [`Prepare: ${run.settings.prepare}`] : []), `Checks: ${run.settings.checks.join(' ; ')}`, ...(last ? [`Last failure (${last.kind}): ${last.reason}`] : [])].join('\n')
     })
   },
@@ -453,6 +566,7 @@ const commands = {
       const dirty = must(tree, 'status', '--porcelain')
       if (dirty) refuse(`The worktree has changes that are not committed. Commit or remove them:\n${dirty}`)
       if (Number(must(tree, 'rev-list', '--count', `${run.branch}..HEAD`)) === 0) refuse(`Branch ${branchOf(run, t)} has no new commit. If the builder could not finish, run: fail ${id} --reason <text>`)
+      refuseGuardProblems(run, t, must(tree, 'rev-parse', 'HEAD'))
       Object.assign(t, { state: 'built', commit: must(tree, 'rev-parse', 'HEAD'), checks: {} })
       return `${id} is built at ${t.commit.slice(0, 8)}. Next: test ${id}`
     })
@@ -516,7 +630,8 @@ const commands = {
       sameCommit(run, t)
       const missing = missingChecks(run, t)
       if (missing.length) refuse(`Ticket "${id}" still needs: ${missing.join(', ')}. ${missing[0] === 'tests' ? `Run: test ${id}` : `Run: check ${id} --by <name> --kind ${missing.join(',')} ...`}`)
-      const tree = treeOf(run, 'run')
+      refuseGuardProblems(run, t, t.commit)
+      const tree = runTree(run)
       const dirty = must(tree, 'status', '--porcelain', '--untracked-files=no')
       if (dirty) refuse(`The run worktree has changes that are not committed. Commit or remove them first:\n${dirty}`)
       const before = must(tree, 'rev-parse', 'HEAD')
@@ -555,7 +670,20 @@ const commands = {
       const t = ticketOf(run, id)
       if (t.state !== 'parked') refuse(`Ticket "${id}" is "${t.state}", not parked.`)
       Object.assign(t, { state: 'todo', tries: 0, reason: undefined, checks: {} })
-      return `${id} can start again with ${MAX_TRIES} tries ("${answer}"). Next: ${nextStep(run)}`
+      return `${id} can start again with ${maxTries(run)} tries ("${answer}"). Next: ${nextStep(run)}`
+    })
+  },
+
+  allow([id, path], o) {
+    const answer = requireText(o.answer, "--answer <the user's words>")
+    if (!path || /^[*/.\s]+$/.test(path)) refuse('Name one file or a narrow glob: allow <ticket> <file> --answer <words>')
+    if (['.factory/x', '.git/x', '.claude/settings.json', '.claude/settings.local.json'].some((p) => globMatch(path, p)) || /^\.(factory|git)\//.test(path)) refuse(`"${path}" can hold the rules of the run. No ticket changes it.`)
+    return change((run) => {
+      const t = ticketOf(run, id)
+      if (t.state === 'done') refuse(`Ticket "${id}" is done.`)
+      t.allowed.push(path)
+      run.exceptions.push({ ticket: id, path, answer })
+      return `Ticket ${id} may change ${path}. The report names it. Next: ${nextStep(run)}`
     })
   },
 
@@ -565,9 +693,11 @@ const commands = {
     const evidence = requireText(o.evidence, '--evidence')
     return change((run) => {
       if (!isOn(run.settings, name)) refuse(`${SWITCHES[name]} is off in this run. The report says so. Do not record a result.`)
-      if (name === 'abTest' && o.result === 'pass' && run.settings.approvals.includes('design') && !run.approvals.design) refuse('The user wants to pick the design. Show the scorecard, then run: approve design --answer <words>')
+      if (name === 'verify' && o.result !== 'skipped' && !['skill', 'hand'].includes(o.method)) refuse('Add --method skill if you used the verify-<app> skill, or --method hand if there is none.')
+      if (name === 'verify' && o.result === 'pass' && (!run.scenarios || run.scenarios !== scenariosHash(run))) refuse('hidden/scenarios.md is missing, or it changed after the plan. Do not change a scenario to make it pass. Put it back, or show the user the change and run: approve scenarios --answer <words>')
+      if (name === 'abTest' && o.result === 'pass' && !run.approvals.design) refuse('The user always picks the design. Show the scores, then run: approve design --answer <words>')
       if (['review', 'verify'].includes(name) && !run.tickets.some((t) => t.state === 'done') && o.result === 'pass') refuse('No ticket is done, so this stage has nothing to look at.')
-      run.stages[name] = { result: o.result, evidence, at: now(), commit: must(root.path, 'rev-parse', run.branch) }
+      run.stages[name] = { result: o.result, evidence, ...(o.method ? { method: o.method } : {}), at: now(), commit: must(root.path, 'rev-parse', run.branch) }
       return `Recorded. Next: ${nextStep(run)}`
     })
   },
@@ -579,6 +709,8 @@ const commands = {
   gate() {
     const run = currentRun()
     const problems = deliveryProblems(run)
+    // The guard hook lets a delivery through only for this commit.
+    if (!problems.length) change((fresh) => { fresh.gate = { commit: must(root.path, 'rev-parse', fresh.branch), at: now() } })
     if (problems.length) refuse(`Do not deliver yet:\n- ${problems.join('\n- ')}`)
     const parked = run.tickets.some((t) => t.state !== 'done')
     const how = { branch: `Nothing to push. Run: finish --result ${run.branch}`, 'pull-request': `Push ${run.branch} and open a pull request${parked ? ' as a DRAFT, because a ticket is not done' : ''}. Then run: finish --result <link>`, merged: `Merge ${run.branch} into ${run.base}. Then run: finish --result <link or merge commit>` }
@@ -594,6 +726,7 @@ const commands = {
       if (run.settings.end === 'pull-request' && !link) refuse('The run ends at a pull request. Give its link: finish --result <link>')
       if (run.settings.end === 'merged' && !link && !git(root.path, 'merge-base', '--is-ancestor', run.branch, run.base).ok) refuse(`${run.branch} is not in ${run.base}. Merge it, or give the link of the merged pull request.`)
       run.finished = { at: now(), result }
+      setGuard(false)
       return `Run ${run.id} is finished. Report: ${writeReport(run)}${dropTree(run, 'run')}`
     })
   },
@@ -602,6 +735,7 @@ const commands = {
     const answer = requireText(o.answer, "--answer <the user's words>")
     return change((run) => {
       run.finished = { at: now(), result: `abandoned: ${answer}` }
+      setGuard(false)
       return `Run ${run.id} is closed. Its branches and worktrees stay: ${at('worktrees', run.id)}`
     })
   },
@@ -610,7 +744,7 @@ const commands = {
 function main() {
   const text = { type: 'string' }
   try {
-    const { values, positionals: [name, ...rest] } = parseArgs({ allowPositionals: true, options: { idea: text, base: text, confirm: text, answer: text, builder: text, by: text, kind: text, pass: { type: 'boolean' }, fail: text, evidence: text, reason: text, result: text } })
+    const { values, positionals: [name, ...rest] } = parseArgs({ allowPositionals: true, options: { idea: text, base: text, confirm: text, answer: text, builder: text, by: text, kind: text, pass: { type: 'boolean' }, fail: text, evidence: text, reason: text, result: text, method: text } })
     const command = Object.hasOwn(commands, name ?? '') ? commands[name] : refuse(`Use one of these commands: ${Object.keys(commands).join(', ')}`)
     console.log(command(rest, values))
   } catch (e) {

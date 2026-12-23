@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { project } from './factory.testkit.mjs'
+
+test('the approval points stop the run until the user answers', (t) => {
+  const p = project(t, { approvals: ['plan', 'finish'] })
+  p.plan(['a'])
+  p.no(/has not approved ticket "a"/, 'take', 'a', '--builder', 'bob')
+  p.ok('approve', 'plan', '--answer', 'yes')
+  p.deliver('a', 'a.txt')
+  p.plan(['b'])
+  p.no(/has not approved ticket "b"/, 'take', 'b', '--builder', 'bob')
+  p.ok('park', 'b', '--reason', 'later')
+  p.summary()
+  p.no(/wants to approve the end/, 'finish', '--result', 'factory/r1')
+  p.ok('approve', 'finish', '--answer', 'ship it')
+  p.ok('finish', '--result', 'factory/r1')
+})
+
+test('a stage that is on must have a result, and verify must match the delivered commit', (t) => {
+  const p = project(t, { stages: { verify: true }, subagents: { build: 1, check: 1, verify: 0 } })
+  p.plan(['a'])
+  p.deliver('a', 'a.txt')
+  p.summary()
+  p.no(/Stage verify is on, but has no result/, 'gate')
+  p.no(/--method skill/, 'stage', 'verify', '--result', 'pass', '--evidence', 'x')
+  const verify = ['stage', 'verify', '--result', 'pass', '--method', 'hand', '--evidence', 'drove the app']
+  writeFileSync(p.files('hidden', 'scenarios.md'), 'An easier story.')
+  p.no(/Do not change a scenario/, ...verify)
+  p.ok('approve', 'scenarios', '--answer', 'the old story was wrong')
+  p.ok(...verify)
+  p.summary()
+  assert.match(readFileSync(p.files('report.md'), 'utf8'), /by hand/)
+  p.ok('gate')
+  writeFileSync(join(p.tree('run'), 'NOTES.md'), 'a note')
+  p.git(p.tree('run'), 'add', '.')
+  p.git(p.tree('run'), 'commit', '-qm', 'note')
+  p.ok('gate')
+  writeFileSync(join(p.tree('run'), 'late.js'), 'x')
+  p.git(p.tree('run'), 'add', '.')
+  p.git(p.tree('run'), 'commit', '-qm', 'late')
+  p.no(/changed after verify[^]*without a ticket and its checks: late\.js/, 'gate')
+})
+
+test('an incomplete run does not merge without the user, and the report names what is off', (t) => {
+  const p = project(t, { end: 'merged' })
+  p.plan(['a'], ['b'])
+  p.deliver('a', 'a.txt')
+  p.ok('park', 'b', '--reason', 'needs an API key')
+  p.summary()
+  p.no(/Do not merge/, 'gate')
+  p.ok('approve', 'incomplete', '--answer', 'merge without b')
+  p.no(/is not in main/, 'finish', '--result', 'done')
+  p.git(p.dir, 'merge', '-q', 'factory/r1')
+  p.ok('finish', '--result', 'main')
+  const report = readFileSync(p.files('report.md'), 'utf8')
+  assert.match(report, /Switched off: these did not run[^]*Code review[^]*Verify and QA/)
+  assert.match(report, /\*\*b\*\*: needs an API key/)
+  p.no(/no active run/, 'status')
+})
+
+test('the plan waits for the design, and the design waits for the user', (t) => {
+  const p = project(t, { stages: { abTest: true }, approvals: ['design'], subagents: { build: 1, check: 1, prototype: 3 } })
+  assert.match(p.plan(['a']).text, /design questions is on, but has no result/)
+  p.no(/always picks the design/, 'stage', 'abTest', '--result', 'pass', '--evidence', 'version B')
+  p.ok('approve', 'design', '--answer', 'B')
+  p.ok('stage', 'abTest', '--result', 'pass', '--evidence', 'version B')
+  assert.equal(p.plan(['a']).ok, true)
+  p.no(/is off in this run/, 'stage', 'verify', '--result', 'pass', '--evidence', 'x')
+})

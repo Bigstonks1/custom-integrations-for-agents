@@ -14,11 +14,15 @@ You run the factory. Builders build, other agents check, and `factory.mjs` keeps
 The script holds these rules, so you do not have to count or remember:
 
 - A ticket starts only when its blockers are done, and a builder place is free.
-- 3 failed tries park a ticket. Tickets that do not depend on it continue.
+- Too many failed tries (3, if the user did not change it) park a ticket. Tickets that do not depend on it continue.
+- A ticket that changes a protected file, deletes or skips a test, or adds a dependency stops until the user allows it.
+- Code reaches the run branch only through `F merge`.
 - The builder of a ticket cannot check it. A check is for one commit only.
 - The script runs the project checks itself, before and after each merge into the run branch. It undoes a merge that breaks them.
 - A run cannot end while a stage that is on has no result, or an approval is missing.
 - The report names each check that was off.
+
+If the guard hook is on, it also stops a tool call that leaves these limits. [`references/guard.md`](references/guard.md) says how. **Only the user changes a limit.** If one stops you, ask the user, or park the ticket and continue.
 
 | The user types | Do |
 |---|---|
@@ -30,7 +34,7 @@ The script holds these rules, so you do not have to count or remember:
 
 Read [`references/setup.md`](references/setup.md). It has the questions, and how to make them fit this project and idea.
 
-- **No saved settings:** find the facts, ask the three screens, then save: `F settings save <file.json>`.
+- **No saved settings:** find the facts, ask the four screens, then save: `F settings save <file.json>`.
 - **Saved settings:** run `F settings`. Show them, and ask: use them (recommended) / change some / ask everything again.
 
 `F settings` prints a confirm code. Use it only after the user said yes to exactly these settings.
@@ -49,14 +53,16 @@ This makes the branch `factory/<run>` and a worktree for it. The user's checkout
 
 1. **Grilling, if it is on:** follow `../grilling/SKILL.md` with the user. This is the last long talk before you work alone, so also ask about accounts, keys and services that the work needs.
 2. Write `.factory/runs/<run>/spec.md`: the goal, the decisions, what is out of scope, and how a person sees that it works. If grilling is off, write it from the idea and the code, and mark each choice that you made as an assumption. The report repeats them.
-3. **ab-test, if it is on:** follow `../ab-test/SKILL.md` for each design question that is still open, in `.factory/runs/<run>/ab-test/<name>`. Put the pick in `spec.md`. If nothing is open, record `skipped`.
+3. **ab-test, if it is on:** follow `../ab-test/SKILL.md` for each design question that is still open. A saved pick from an earlier ab-test closes its question. Put each pick in `spec.md`. If nothing is open, record `skipped`.
 
 ```
 F stage grilling --result pass --evidence "spec.md"
 F stage abTest --result pass --evidence "<question: pick and reason>"
 ```
 
-If the user picks the design, stop at the scorecard and wait. Then run `F approve design --answer "<words>"`.
+**The user always picks the design.** Stop at the scores and wait. Before you record `pass`, run `F approve design --answer "<words>"`.
+
+4. **Hidden scenarios, if verify is on:** write `.factory/runs/<run>/hidden/scenarios.md` from the spec, as [`references/briefs.md`](references/briefs.md) says. Show them to the user if the user is there. A builder that knows the test can build for the test, so do not show them to a builder or a checker, and do not name their path.
 
 ## 4. Plan
 
@@ -70,6 +76,8 @@ Split the spec into tickets. Write `.factory/runs/<run>/tickets/<id>.md` for eac
 - Each ticket is a thin slice through all the layers, and can be checked alone. One agent can finish it in one context.
 - A ticket is blocked only by a ticket that it cannot work without. Two tickets that change the same files also need an order.
 - In a new project, ticket 01 makes the app start and the checks pass.
+
+If a ticket needs a protected file or a new package, say so when you show the plan. After a yes: `F allow <id> <file> --answer "<words>"`.
 
 If the plan needs approval, show the tickets, and then run `F approve plan --answer "<words>"`. You can add tickets later with the same command. New ones need a new approval.
 
@@ -96,11 +104,14 @@ If the user must do something for one ticket (a key, an account, a decision that
 
 Do the stages that are on, in this order. Record each one with `F stage <name> --result pass|fail|skipped --evidence "<text>"`.
 
-1. **review:** an agent that built nothing reads the full diff of the run branch against the base. It looks for what a ticket review cannot see: duplicate code, two ways to do one thing, and gaps against `spec.md`.
-2. **verify:** drive the real app from the run worktree with the project's `verify-<app>` skill, then follow `../qa/SKILL.md` with the target `diff`. Copy the evidence to `.factory/runs/<run>/evidence/`.
+1. **review:** an agent that built nothing reads the full diff of the run branch against the base. It looks for what a ticket review cannot see: duplicate code, two ways to do one thing, and gaps against `spec.md`. If the run has only one ticket, its checker read the same diff: record `skipped` with that reason.
+2. **verify:** put all evidence in `.factory/runs/<run>/evidence/`.
+   - **With a `verify-<app>` skill:** drive the real app from the run worktree with it, then follow `../qa/SKILL.md` with the target `diff`. Record with `--method skill`.
+   - **With none:** start the app as its README says, and use it as a user does, with a browser or the command line. For each changed feature, try the main path, wrong input, and one feature next to it. Prove each bug two times. Record with `--method hand`. The report says that this proof is weaker.
+   - **Then the hidden scenarios:** give a new agent the tester brief. If one fails, write a ticket that describes the wrong behaviour, and do not copy the scenario into it. After the fix, run all of them again, at most 2 rounds. Never change a scenario to make it pass. If one is wrong, record `fail`, and tell the user why.
 3. **selfImprove:** read `../self-improve/SKILL.md`, and follow "In a software-factory run".
 
-A problem becomes a new ticket: `F plan <file>`, then step 5. Do the stage again after it. Do at most 3 rounds. Then record `fail` with what is left. If a commit lands after verify, check again what it can affect, and record verify again.
+A problem becomes a new ticket: `F plan <file>`, then step 5. Do the stage again after it. Do at most 3 rounds. Then record `fail` with what is left. If code lands after verify, check again what it can affect, and record verify again.
 
 ## 7. Report and deliver
 
@@ -119,7 +130,7 @@ A problem becomes a new ticket: `F plan <file>`, then step 5. Do the stage again
 
 After the setup, stop only for:
 
-- An approval that the user picked.
+- An approval that the user picked, and the pick of a design.
 - A blocker that stops all the tickets that are left. One blocked ticket is parked.
 - A step that cannot be undone, and that the setup did not name: delete data, change production, send a message to a person, pay, publish a package, force-push, or make a secret public.
 
@@ -132,12 +143,25 @@ If the user changes how the run works, save the new settings, show them, and run
 1. Run `F status`. It shows the settings, the tickets and the next step. The settings of the run stay the same. Do not ask the setup again.
 2. Read `spec.md`, and the files of the open tickets.
 3. A ticket in "building" has no builder if this session did not start one. Run `F release <id> --reason "the session stopped"`. Its worktree keeps the work, and it costs no try. Tell the next builder to read that work first.
-4. Continue at the step that `F status` names.
+4. Compare the state with git: `git worktree list` and `git log --oneline <run branch>`. **Git is right, not the state:**
+
+   | The state says | Git shows | Do |
+   |---|---|---|
+   | `building` | no new commit on the ticket branch | `F release`, as in 3 |
+   | `building` | commits, and a clean worktree | `F built <id>`, then test and check it |
+   | `building` | changes that are not committed | `F release`. The next builder reads them first. |
+   | `built` | the commit is in the run branch: the session stopped during the merge | `F merge <id>` again. It runs the checks and sets the ticket to done. |
+   | `done` | the commit is not in the run branch | `F gate` names it, and says what to do. |
+   | `parked` | anything | Leave it. If the user now gave the answer, `F unpark <id>`. |
+
+   If the run worktree is gone, `F status` makes it again.
+5. If the guard is on and `F take` says that it did not run, follow that message.
+6. Continue at the step that `F status` names.
 
 ## Without Node or git
 
 - **No git:** the factory cannot run. Offer `git init` and one first commit. Do it only after a yes.
-- **No Node:** keep `.factory/runs/<run>/run.md` by hand, with one row for each ticket: state, blockers, failed tries, builder, checker, commit. Update it before you do the next thing. Follow the rules at the top of this file. Run the checks yourself in the ticket worktree, and again after each merge. Tell the user that nothing enforces the rules in this run.
+- **No Node:** keep `.factory/runs/<run>/run.md` by hand, with one row for each ticket: state, blockers, failed tries, builder, checker, commit. Update it before you do the next thing. Follow the rules at the top of this file. Run the checks yourself in the ticket worktree, and again after each merge. Tell the user that nothing enforces the rules in this run, and that the guard does not work.
 
 ## Sources
 
