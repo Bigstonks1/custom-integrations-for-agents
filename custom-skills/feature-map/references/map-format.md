@@ -59,6 +59,7 @@ If the diagram has more than about 12 boxes, draw one diagram of the areas, then
 ````
 
 - An ID is short, in lower case, and does not change when the map is updated.
+- The ID of a user-facing feature is the name of its file in `features/`, without `.md`: `checkout` is `features/checkout.md`. If the file exists, use its name as the ID. If you add the file later, name it after the ID.
 - During a run, an item that you did not reach yet has the label `not checked`. A finished map has none.
 - **Checked** is the commit at which a run last checked the row. If the files of the row had uncommitted changes, add `+`: `a1b2c3d+`. `/maintain-feature-map` uses this column to find old rows.
 - Evidence files are often not in git. Write what you saw in the row, so that it is useful without the file.

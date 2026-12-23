@@ -20,7 +20,11 @@ Pick one, and say which:
 
 Only edit the verification skill's own directory (its SKILL.md, features/, and any harness scripts it owns). Never edit product code during a run: a behavior the map describes that the app no longer does is either doc drift (fix the map) or a product regression (report it, don't paper over it in docs).
 
-If the skill has a `map/` directory, do not edit it here. `/maintain-feature-map` owns it. Offer that skill in the report if this pass changed features.
+If the skill has a `map/` directory, do not edit it here. `/maintain-feature-map` owns it. If the harness is still broken at the end of the pass, do not offer that skill. Say that the harness must work first. Otherwise, offer it in the report, also after a **clean** pass, if one of these is true:
+
+- This pass changed `features/`.
+- Product code changed since the newest check commit at the top of `map/README.md` (`git diff --stat <commit>`, plus untracked files).
+- That commit is not in the git history.
 
 ## Pass
 
