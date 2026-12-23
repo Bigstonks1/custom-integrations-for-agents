@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 export const SCRIPT = fileURLToPath(new URL('./factory.mjs', import.meta.url))
 export const ALONE = {
   stages: { grilling: 'off', research: 'off', abTest: false, review: false, verify: false, selfImprove: 'off' },
-  approvals: [], end: 'branch', subagents: { build: 2, check: 1 }, limits: { triesPerTicket: 3, maxTickets: 12 },
+  approvals: [], end: 'branch', subagents: { build: 2, check: 1 }, limits: { triesPerTicket: 3, maxTickets: 12, maxAgents: 50 },
   guard: { hook: false, protectedFiles: ['.github/**', 'eslint.config.*'], blockedCommands: ['npm publish'], newDependencies: 'ask', workarounds: 'ask' },
   writing: 'off', diagrams: 'off', checks: ['node check.mjs'],
 }
@@ -32,9 +32,14 @@ export function project(t, overrides = {}) {
   git(dir, 'add', '.')
   git(dir, 'commit', '-qm', 'base')
 
-  const run = (...args) => {
+  const script = (...args) => {
     const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd: dir, encoding: 'utf8' })
     return { ok: r.status === 0, text: r.stdout + r.stderr }
+  }
+  // A check needs a place for its checker. A refusal here is not the subject of the test.
+  const run = (...args) => {
+    if (args[0] === 'check') script('agent', 'check', args[args.indexOf('--by') + 1].toLowerCase())
+    return script(...args)
   }
   const p = {
     dir, git, run,

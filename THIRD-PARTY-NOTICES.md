@@ -38,7 +38,7 @@ SOFTWARE.
 
 Source: github.com/cursor/plugins (`pstack/` and `harness/pstack/claude-code/`)
 
-Used in: ab-test, comment-rules, craft-research, create-verification-skill, design-pattern-tan-pocock, diagramming, feature-map, grilling, in-your-own-words, maintain-feature-map, maintain-verification-skill, module-design, pinpoint, qa, root-cause, self-improve, software-factory, test-rules, ts-types.
+Used in: ab-test, comment-rules, craft-research, create-verification-skill, design-pattern-tan-pocock, diagramming, feature-map, grilling, in-your-own-words, maintain-feature-map, maintain-verification-skill, module-design, pinpoint, qa, root-cause, self-improve, software-factory, ste-writing, test-rules, ts-types.
 
 ```
 MIT License

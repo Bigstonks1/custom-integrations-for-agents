@@ -18,6 +18,8 @@ a ticket is built --factory.mjs reads its real diff--> merge, or stop for the us
 | A builder | A protected file, if the user did not allow it for that ticket |
 | Each subagent | The hidden scenarios, `factory.mjs`, a push, a pull request, a new worktree |
 | The main session | The code of a ticket, if the run has builders. Code on the run branch without a ticket. The user's checkout. |
+| The main session | A new subagent with no open place. So the number for each kind, and the total, hold. |
+| Each subagent | A new subagent. Only `web-fetch` can start, because Claude Code can need it to open a page. |
 | The main session | A push or a merge before `F gate` passes, or beyond the end that the user picked |
 | Everyone | `.factory/settings.json`, `run.json`, Claude settings files, a blocked command, `--no-verify`, a forced push, a package that is not allowed |
 
@@ -79,6 +81,9 @@ It counts words and sentences, and finds words and patterns. It cannot see a com
 
 - It reads shell commands as text. It stops mistakes and short cuts. A command that hides what it does can pass, and only the diff check then finds what it did inside a ticket.
 - A script can change a file outside the ticket worktrees in a way that the hook cannot read. `F built`, `F merge` and `F report` compare the user's checkout with its last known state, and the report names each changed file. They do not undo it, because the user can work there too.
+- Without the hook, `factory.mjs` still refuses a builder, a checker or a judge with no place. It cannot see a different subagent that starts without one.
+- The hook sees a start and not an end. `F agent done` frees a place, so a wrong "done" lets one more run at the same time. The total still holds.
+- A message to a subagent that ran already does not count as a new one.
 - It does not judge quality. A test that now accepts more than before is for the checker to find.
 - It does not replace the permission mode of Claude Code. "No opinion" from the guard means that the normal permission rules decide.
 

@@ -30,7 +30,7 @@ Recommend what fits this idea, not always "on". For a change with no screen and 
 
 ## 3. Five screens
 
-Each screen is one `AskUserQuestion` call. Screens 1 and 3 can have five questions: then use a second call for the last one. Leave out a question only if an earlier answer makes it empty.
+Each screen is one `AskUserQuestion` call. If a screen has more than four questions, use a second call. Leave out a question only if an earlier answer makes it empty.
 
 **Screen 1: what runs**
 
@@ -63,7 +63,9 @@ If ab-test is on, always add `design` to `approvals`. Tell the user: "I also sto
 | How many for the prototypes? (only with ab-test) | `subagents.prototype` | 1 for each version |
 | How many for verify and QA? (only with verify) | `subagents.verify` | The number of app instances that can run side by side. 0 if only one can run. |
 
-0 means that the main session does the work. Builders and checkers cannot both be 0.
+| Do I build some tickets a second time, without the craft rules, to see if the rules help? (only with research) | `controlBuilds`, `subagents.control` | No (`false`). If yes, 1 at the same time. Each one costs a second build and a judge. |
+
+0 means that the main session does the work. Control builds need 1 or more. Builders and checkers cannot both be 0.
 
 **Screen 4: limits**
 
@@ -72,7 +74,7 @@ If ab-test is on, always add `design` to `approvals`. Tell the user: "I also sto
 | Do I add a guard hook for the time of the run? It stops an agent that leaves its ticket. | `guard.hook` | Yes. Name the file: `.claude/settings.local.json`. "No" keeps only the check of each ticket before its merge. |
 | A ticket needs a new package. What do I do? | `guard.newDependencies` | `ask`: I ask you, and park the ticket if you are away / `allow` / `block` |
 | Which files must a ticket not change without you? | `guard.protectedFiles` | The files that you found, by name. |
-| How far can the run go? | `limits` | 3 tries for each ticket, and 12 tickets |
+| How far can the run go? | `limits` | 3 tries for each ticket, 12 tickets, and a total number of subagents (`maxAgents`). For the total, take 3 for each expected ticket, and add the researchers, prototypes and testers. Give the number for this idea. |
 
 **Screen 5: text, workarounds and diagrams**
 
@@ -99,7 +101,7 @@ Write the settings to a temporary file, then run `F settings save <file>`:
   "stages": { "grilling": "docs", "research": "gaps", "abTest": true, "review": true, "verify": true, "selfImprove": "propose" },
   "approvals": ["plan", "design"], "end": "pull-request",
   "subagents": { "build": 2, "check": 1, "research": 2, "prototype": 3, "verify": 1 },
-  "limits": { "triesPerTicket": 3, "maxTickets": 12 },
+  "limits": { "triesPerTicket": 3, "maxTickets": 12, "maxAgents": 40 },
   "guard": {
     "hook": true,
     "protectedFiles": [".github/**", "eslint.config.*", "tsconfig*.json"],
@@ -107,7 +109,7 @@ Write the settings to a temporary file, then run `F settings save <file>`:
     "newDependencies": "ask",
     "workarounds": "ask"
   },
-  "writing": "block", "diagrams": "text",
+  "writing": "block", "diagrams": "text", "controlBuilds": false,
   "checks": ["npm test", "npm run lint"], "prepare": "npm ci"
 }
 ```

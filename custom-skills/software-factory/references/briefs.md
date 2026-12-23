@@ -90,6 +90,20 @@ Taste is a note, not a failure.
 Return: accept pass or fail, with one line for each criterion / cause pass or fail, with what you ran / craft pass or fail, with one line for each id / review pass or fail / for each problem: file, what happens, how to see it / notes.
 ```
 
+## Judge brief
+
+For a ticket with a control build. Copy the two results to one folder with the names A and B, in a random order. Give screenshots, sounds or text, and not the branch names. Do not say how they were made.
+
+```
+Compare two results of one task. Read only: <folder>. Do not search for how they were made, and do not guess it.
+Their job: <the goal of the ticket, for its user>.
+First write 3 to 5 criteria of your own. Score A and B on each one, from 1 to 5, with what you observed.
+Then name the better one and the size of the difference: none, small, clear or large. A tie is a correct answer.
+Name the strongest point of the other one, and the worst fault of each one.
+```
+
+One comparison is one sample. Do not write in the report that it proves a rule.
+
 ## Final review brief
 
 ```

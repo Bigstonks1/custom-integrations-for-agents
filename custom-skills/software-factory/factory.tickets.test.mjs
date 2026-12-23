@@ -92,7 +92,7 @@ test('commands in a ticket worktree are refused with the right folder', (t) => {
 })
 
 test('the limits come from the settings', (t) => {
-  const p = project(t, { limits: { triesPerTicket: 1, maxTickets: 2 } })
+  const p = project(t, { limits: { triesPerTicket: 1, maxTickets: 2, maxAgents: 9 } })
   assert.match(p.plan(['a'], ['b'], ['c']).text, /limit is 2 tickets/)
   p.plan(['a'])
   p.build('a', 'bad')

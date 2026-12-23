@@ -13,7 +13,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { fileURLToPath } from 'node:url'
 
 export const GUARD = fileURLToPath(import.meta.url)
-export const MATCHER = 'Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|Bash|PowerShell'
+export const MATCHER = 'Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|Bash|PowerShell|Agent|Task'
 export const DEPENDENCY_CHOICES = ['allow', 'ask', 'block']
 // No setting can remove these.
 const ALWAYS_PROTECTED = ['.claude/**', '.factory/**', '.git/**', '.env', '.env.*']
@@ -102,9 +102,10 @@ function fileRule({ input, root, run, bind, improveDirs }, path) {
       if (!sub && isRunNote(settings, file)) return null
       return deny(`The run branch takes code only through a ticket and its checks. Make a ticket for ${file}.${report}`)
     }
-    const ticket = run.tickets.find((t) => t.id === tree)
+    const control = tree.endsWith('--control')
+    const ticket = run.tickets.find((t) => t.id === tree.replace(/--control$/, '') && (!control || t.control?.builder))
     if (!ticket) return deny(`${tree} is not the worktree of a ticket.${report}`)
-    if (ticket.state !== 'building') return deny(`Ticket ${tree} is "${ticket.state}", so nobody changes its files now. A checker only reads.${report}`)
+    if (control ? ticket.control.winner : ticket.state !== 'building') return deny(`Ticket ${tree} is "${ticket.state}", so nobody changes its files now. A checker only reads.${report}`)
     if (!sub && settings.subagents.build > 0) return deny('Builders write the code in this run. Send the change to the builder of the ticket, because you must not check your own code.')
     if (isProtected(settings, file) && !(ticket.allowed ?? []).some((g) => globMatch(g, file))) return deny(`${file} is a protected file.${sub ? report : ` Ask the user, then run: allow ${tree} "${file}" --answer <words>`}`)
     const own = sub ? bind(input.agent_id, tree) : tree
@@ -225,10 +226,22 @@ function commandRule(context, raw) {
   return null
 }
 
+// A subagent needs an open place with its name. "factory.mjs" opens places, and keeps them inside the settings.
+function agentRule({ input, run, launch }, args) {
+  // Claude Code uses this one to open a web page.
+  if (args.subagent_type === 'web-fetch') return null
+  if (input.agent_id) return deny(`Only the main session starts subagents, because the user set how many can run. ${REPORT}`)
+  const text = `${args.name ?? ''} ${args.description ?? ''}`
+  const named = (a) => new RegExp(`(^|[^\\w-])${a.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(text)
+  const free = (run.agents ?? []).some((a, i) => a.open && named(a) && launch(i))
+  return free ? null : deny('This subagent has no free place. Run first: take or control for a builder, or agent <kind> <name> for the others. Put that name in the description. To continue a subagent that ran already, send it a message.')
+}
+
 // Returns null for "no opinion": then the normal permission rules of Claude Code decide.
 export function decide(context) {
   const { input, root, run } = context
   const { tool_name: tool, tool_input: args = {} } = input
+  if (tool === 'Agent' || tool === 'Task') return agentRule(context, args)
   if (tool === 'Bash' || tool === 'PowerShell') return commandRule(context, args.command ?? '')
   const given = args.file_path ?? args.notebook_path ?? args.path
   const path = real(resolve(input.cwd ?? root, given ?? '.'))
@@ -272,6 +285,13 @@ function hook(rootArgument) {
   const answer = decide({
     input, root, run,
     head: () => git('rev-parse', run.branch),
+    // Each place starts one subagent. The file says that it did.
+    launch(index) {
+      const folder = join(root, '.factory', 'runs', run.id, 'agents')
+      mkdirSync(folder, { recursive: true })
+      try { writeFileSync(join(folder, `place-${index}`), '', { flag: 'wx' }); return true } catch (e) { if (e.code !== 'EEXIST') throw e }
+      return false
+    },
     bind(agent, tree) {
       const file = join(root, '.factory', 'runs', run.id, 'agents', agent.replace(/[^\w-]/g, '_'))
       mkdirSync(dirname(file), { recursive: true })

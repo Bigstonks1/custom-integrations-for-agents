@@ -6,7 +6,7 @@ A skill with `disable-model-invocation: true` cannot be started with the Skill t
 
 | Skill | What it asks | Answer in a run |
 |---|---|---|
-| `asking-the-user` | How many subagents | The number in `subagents` for that stage |
+| `asking-the-user` | How many subagents | The number in `subagents` for that stage. Open each place with `F agent`. |
 | `grilling` | The decisions, the last confirmation | Ask the user. Grilling is the part where the user is there. Its confirmation also approves `spec.md`, not the plan. |
 | `grilling`, `diagramming` | The diagram method | The setup asked it: `diagrams`. If it is `off`, use plain text in the grilling. |
 | `grill-with-docs` | A yes to a term or an ADR | Ask the user, as it says. Write in the run worktree, and commit there. |

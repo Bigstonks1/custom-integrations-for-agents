@@ -140,3 +140,11 @@ test('the plan shows a map of the tickets, and the report needs a map of what wa
   const q = project(t, { diagrams: 'mermaid' })
   assert.match(q.plan(['a'], ['b', 'a']).text, /```mermaid\nflowchart LR[^]*t1 -->\|blocks\| t2/)
 })
+
+test('text that sounds generated is an error, and normal text with the same signs is not', () => {
+  const wrong = ['The list \u2014 a new one \u2014 is fast.', 'It works\u2014fast.', 'It is worth noting that it works.', 'It is not just a list, but a tool.', 'This step is crucial.', 'The page serves as a guide.', 'Let me know if it fails.']
+  for (const text of wrong) assert.notEqual(ste(text), '', text)
+  const correct = ['Use 3\u20135 items.', 'Run `a \u2014 b`.', 'He said "it is crucial".', 'The well-known list - see below.', 'It does not only read. It also writes.', '| \u2014 | none |']
+  for (const text of correct) assert.equal(ste(text), '', text)
+  assert.match(steProblems('It saves the file, ensuring speed.').hints[0].what, /can add no fact/)
+})

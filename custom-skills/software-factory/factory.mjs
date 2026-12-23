@@ -15,6 +15,13 @@
 //                                             let one ticket change a protected file or add a dependency
 //   allow <ticket> workaround --answer <the user's words>
 //                                             let one ticket hide a symptom, because its cause stays
+//   agent check|research|prototype|verify|other <name>
+//                                             open a place for one subagent, before you start it
+//   agent done <name>                         the subagent returned: its place is free
+//   control <ticket> --builder <name>         build the ticket a second time, without its craft rules
+//   compare <ticket> --by <name> --winner brief|control|tie|none --evidence <text>
+//   use-control <ticket> --answer <the user's words>
+//                                             continue with the control build
 //   ready                                     tickets that can start now
 //   take <ticket> --builder <name>            make the worktree and branch for one try
 //   built <ticket>                            the builder committed: lock that commit for the checks
@@ -51,6 +58,9 @@ const DIAGRAMS = ['text', 'mermaid', 'excalidraw', 'drawio', 'off']
 const IMPROVE_MODES = ['off', 'propose', 'ask', 'edit']
 const APPROVALS = ['plan', 'design', 'finish']
 const KINDS = ['feature', 'fix']
+const AGENT_KINDS = ['check', 'research', 'prototype', 'verify', 'other']
+const WINNERS = ['brief', 'control', 'tie', 'none']
+const MAX_AGENTS = 200
 const ENDS = ['branch', 'pull-request', 'merged']
 const NAME = /^[a-z0-9][a-z0-9-]{0,40}$/
 
@@ -68,13 +78,15 @@ function settingsProblems(s) {
   const onlyKnown = (value, known, prefix = '') => {
     for (const key of Object.keys(value)) if (!known.includes(key)) problems.push(`"${prefix}${key}" is not a setting. Use: ${known.join(', ')}.`)
   }
-  onlyKnown(s, ['stages', 'approvals', 'end', 'subagents', 'limits', 'guard', 'writing', 'diagrams', 'checks', 'prepare'])
+  onlyKnown(s, ['stages', 'approvals', 'end', 'subagents', 'limits', 'guard', 'writing', 'diagrams', 'controlBuilds', 'checks', 'prepare'])
   const [stages, limits, guard] = ['stages', 'limits', 'guard'].map((k) => (s[k] && typeof s[k] === 'object' ? s[k] : {}))
   onlyKnown(stages, Object.keys(SWITCHES), 'stages.')
-  onlyKnown(limits, ['triesPerTicket', 'maxTickets'], 'limits.')
+  onlyKnown(limits, ['triesPerTicket', 'maxTickets', 'maxAgents'], 'limits.')
   onlyKnown(guard, ['hook', 'protectedFiles', 'blockedCommands', 'newDependencies', 'workarounds'], 'guard.')
   for (const key of ['abTest', 'review', 'verify']) if (typeof stages[key] !== 'boolean') problems.push(`"stages.${key}" must be true or false.`)
-  for (const [key, most] of [['triesPerTicket', 10], ['maxTickets', 100]]) if (!Number.isInteger(limits[key]) || limits[key] < 1 || limits[key] > most) problems.push(`"limits.${key}" must be a whole number from 1 to ${most}.`)
+  for (const [key, most] of [['triesPerTicket', 10], ['maxTickets', 100], ['maxAgents', MAX_AGENTS]]) if (!Number.isInteger(limits[key]) || limits[key] < 1 || limits[key] > most) problems.push(`"limits.${key}" must be a whole number from 1 to ${most}.`)
+  if (s.controlBuilds !== undefined && typeof s.controlBuilds !== 'boolean') problems.push('"controlBuilds" must be true or false.')
+  if (s.controlBuilds && !['gaps', 'all'].includes(stages.research)) problems.push('"controlBuilds" compares a build with and without craft rules, so "stages.research" must be on.')
   if (typeof guard.hook !== 'boolean') problems.push('"guard.hook" must be true or false.')
   for (const key of ['protectedFiles', 'blockedCommands']) if (!Array.isArray(guard[key]) || guard[key].some((x) => typeof x !== 'string' || !x.trim())) problems.push(`"guard.${key}" must be a list of texts. Use [] for none.`)
   for (const key of ['newDependencies', 'workarounds']) if (!DEPENDENCY_CHOICES.includes(guard[key])) problems.push(`"guard.${key}" must be one of: ${DEPENDENCY_CHOICES.join(', ')}.`)
@@ -86,8 +98,9 @@ function settingsProblems(s) {
   if (!Array.isArray(s.checks) || !s.checks.length || s.checks.some((c) => typeof c !== 'string' || !c.trim())) problems.push('"checks" must list at least one command, for example ["npm test"]. Build with tests always runs.')
   if (s.prepare !== undefined && typeof s.prepare !== 'string') problems.push('"prepare" must be one command as text, for example "npm ci".')
   const counts = s.subagents ?? {}
-  const needed = ['build', 'check', ...(['gaps', 'all'].includes(stages.research) ? ['research'] : []), ...(stages.abTest ? ['prototype'] : []), ...(stages.verify ? ['verify'] : [])]
+  const needed = ['build', 'check', ...(['gaps', 'all'].includes(stages.research) ? ['research'] : []), ...(stages.abTest ? ['prototype'] : []), ...(stages.verify ? ['verify'] : []), ...(s.controlBuilds ? ['control'] : [])]
   for (const key of needed) if (!Number.isInteger(counts[key]) || counts[key] < 0 || counts[key] > 10) problems.push(`"subagents.${key}" must be a whole number from 0 to 10. 0 means that the main session does it.`)
+  if (s.controlBuilds && counts.control === 0) problems.push('"subagents.control" must be 1 or more: the main session knows the craft rules, so it cannot make the control build.')
   if (counts.build === 0 && counts.check === 0) problems.push('"subagents.build" and "subagents.check" cannot both be 0: the builder would be the only checker. Set one of them to 1 or more.')
   return problems
 }
@@ -135,10 +148,34 @@ function stuckTickets(tickets) {
 
 // A bug, and each new try after a failure, needs a proven cause before its fix counts.
 const needsCause = (t) => t.kind === 'fix' || t.failures.length > 0
-const missingChecks = (run, t) => ['tests', 'accept', ...(needsCause(t) ? ['cause'] : []), ...(t.craft?.length ? ['craft'] : []), ...(run.settings.stages.review ? ['review'] : [])].filter((k) => !t.checks[k])
+const missingChecks = (run, t) => ['tests', 'accept', ...(needsCause(t) ? ['cause'] : []), ...(t.craft?.length ? ['craft'] : []), ...(run.settings.stages.review ? ['review'] : []), ...(t.control ? ['compare'] : [])].filter((k) => (k === 'compare' ? !t.control.winner : !t.checks[k]))
 const needsPlanApproval = (run, t) => run.settings.approvals.includes('plan') && !(run.approvals.plan?.tickets ?? []).includes(t.id)
 
+// ---------- places for subagents ----------
+
+const sameName = (a, b) => a.toLowerCase() === b.toLowerCase()
+const openAgents = (run, kind) => (run.agents ?? []).filter((a) => a.open && (!kind || a.kind === kind))
+
+function addAgent(run, kind, name) {
+  const all = (run.agents ??= [])
+  const most = run.settings.limits.maxAgents
+  if (all.length >= most) refuse(`This run used all of its ${most} subagents. Ask the user for a higher limit. Then save the settings and run: settings apply. Or finish with what is done.`)
+  const other = all.find((a) => sameName(a.name, name) && a.kind !== kind)
+  if (other) refuse(`"${name}" is a subagent for "${other.kind}" in this run. Give this one a different name.`)
+  all.push({ name, kind, open: true })
+}
+
+function closeAgent(run, name) {
+  for (const a of run.agents ?? []) if (name && sameName(a.name, name)) a.open = false
+}
+
+// A checker needs a place, so that nobody can check more than the settings allow. With 0 checkers, the main session checks.
+function requireChecker(run, name) {
+  if (run.settings.subagents.check > 0 && !(run.agents ?? []).some((a) => a.kind === 'check' && sameName(a.name, name))) refuse(`No checker has the name "${name}". Before you start one, run: agent check ${name}`)
+}
+
 function countTry(run, t, kind, by, reason) {
+  closeAgent(run, t.builder)
   t.tries += 1
   t.failures.push({ try: t.tries, kind, by, reason, commit: t.commit })
   t.checks = {}
@@ -290,6 +327,7 @@ function runCommands(cwd, commands, logFile) {
     return { ok: true }
   } finally { closeSync(fd) }
 }
+const controlName = (t) => `${t.id}--control`
 const projectChecks = (run) => [...(run.settings.prepare ? [run.settings.prepare] : []), ...run.settings.checks]
 
 function addTree(run, name, branch, from) {
@@ -492,7 +530,8 @@ const label = (s) => [
   `Needs your approval: ${s.approvals.join(', ') || 'nothing'}`,
   `Ends at: ${s.end}`,
   `Subagents: ${Object.entries(s.subagents).map(([k, v]) => `${k} ${v}`).join(', ')}`,
-  `Limits: ${s.limits.triesPerTicket} tries for each ticket, ${s.limits.maxTickets} tickets`,
+  `Limits: ${s.limits.triesPerTicket} tries for each ticket, ${s.limits.maxTickets} tickets, ${s.limits.maxAgents} subagents in total`,
+  `Control builds (a second build without craft rules): ${s.controlBuilds ? 'on' : 'off'}`,
   `Guard hook on each tool call: ${s.guard.hook ? 'on' : 'off (only the check before each merge)'}`,
   `Protected files: ${s.guard.protectedFiles.join(', ') || 'only the fixed ones'}`,
   `Blocked commands: ${s.guard.blockedCommands.join(' ; ') || 'only the fixed ones'}`,
@@ -554,8 +593,10 @@ function reportText(run) {
       const users = tickets.filter((t) => t.craft?.includes(r.id)).map((t) => `${t.id}: ${t.checks.craft ? `pass (${t.checks.craft.by})` : 'not checked'}`)
       return `- **${r.id}**: ${r.rule} ${users.length ? users.join(', ') : '**No ticket used it.**'}`
     }), ''] : []),
+    ...(tickets.some((t) => t.control) ? ['## Control builds', '', ...tickets.filter((t) => t.control).map((t) => `- **${t.id}**: ${{ brief: 'the build with craft rules is better', control: '**the build without craft rules is better**', tie: 'a tie', none: 'not compared' }[t.control.winner] ?? 'not compared'}. ${t.control.evidence ?? ''}${t.control.commit ? ` Branch \`${run.branch}-${controlName(t)}\`.` : ''}${t.control.used ? ` You chose the control build: "${t.control.used}"` : ''}`), ''] : []),
     ...(failures.length ? ['## Failed tries', '', ...failures, ''] : []),
     '## Stages', '', ...(Object.keys(stages).length ? Object.entries(stages).map(([k, s]) => `- ${SWITCHES[k]}: **${s.result}**${s.method === 'hand' ? ', **by hand**: there was no `verify-<app>` skill, so this proof is weaker' : ''}. ${s.evidence}`) : ['- None recorded.']), '',
+    '## Subagents', '', `- ${(run.agents ?? []).length} of at most ${settings.limits.maxAgents}: ${['build', 'control', ...AGENT_KINDS].map((k) => [k, (run.agents ?? []).filter((a) => a.kind === k).length]).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}.`, '',
     '## Guard', '',
     `- Hook on each tool call: **${settings.guard.hook ? 'on' : 'off'}**. Check of each ticket before its merge: **on**.`,
     `- New dependencies: ${settings.guard.newDependencies}.`,
@@ -637,7 +678,7 @@ const commands = {
     const base = requireText(o.base, '--base <branch>')
     const commit = git(root.path, 'rev-parse', '--verify', '--quiet', `${base}^{commit}`)
     if (!commit.ok) refuse(`"${base}" is not a commit. Name a branch that exists. A new repository needs one commit first.`)
-    const run = { id, idea: requireText(o.idea, '--idea'), branch: `factory/${id}`, base, baseCommit: commit.out, started: now(), finished: null, settings, approvals: {}, stages: {}, tickets: [], exceptions: [], writingNotes: [], checkout: checkoutState(), checkoutChanges: [], topics: null, craft: [], gate: null, scenarios: null, log: [] }
+    const run = { id, idea: requireText(o.idea, '--idea'), branch: `factory/${id}`, base, baseCommit: commit.out, started: now(), finished: null, settings, approvals: {}, stages: {}, tickets: [], exceptions: [], writingNotes: [], checkout: checkoutState(), checkoutChanges: [], topics: null, craft: [], agents: [], gate: null, scenarios: null, log: [] }
     if (git(root.path, 'rev-parse', '--verify', '--quiet', `refs/heads/${run.branch}`).ok) refuse(`Branch ${run.branch} exists. Use a different run name.`)
     ignoreRuns()
     const tree = addTree(run, 'run', run.branch, commit.out)
@@ -652,7 +693,7 @@ const commands = {
     const tree = runTree(run)
     const lines = run.tickets.map((t) => `  ${t.id.padEnd(24)} ${t.state.padEnd(9)} failed tries ${t.tries}/${maxTries(run)}${t.builder ? `  builder ${t.builder}` : ''}${t.blockedBy.length ? `  after ${t.blockedBy.join(', ')}` : ''}${t.reason ? `\n      ${t.reason}` : ''}`)
     const stages = Object.entries(run.stages).map(([k, s]) => `${k} ${s.result}`).join(', ')
-    return [`Run ${run.id}: ${run.idea}`, label(run.settings), `Files: ${runDir(run)}`, `Run worktree: ${tree}`, 'Tickets:', ...(lines.length ? lines : ['  none']), `Stages: ${stages || 'none'}`, `Next: ${nextStep(run)}`].join('\n')
+    return [`Run ${run.id}: ${run.idea}`, label(run.settings), `Files: ${runDir(run)}`, `Run worktree: ${tree}`, 'Tickets:', ...(lines.length ? lines : ['  none']), `Stages: ${stages || 'none'}`, `Subagents: ${(run.agents ?? []).length} of ${run.settings.limits.maxAgents} used. Open: ${openAgents(run).map((a) => `${a.name} (${a.kind})`).join(', ') || 'none'}`, `Next: ${nextStep(run)}`].join('\n')
   },
 
   topics(names, o) {
@@ -687,10 +728,11 @@ const commands = {
           if (problem) problems.push(problem)
           craft.set(t.id, ids)
         }
+        if (t.control && !(run.settings.controlBuilds && craft.get(t.id)?.length)) problems.push(`Ticket "${t.id}" has "control", but ${run.settings.controlBuilds ? 'it names no craft rules, so there is nothing to compare' : 'the user did not turn control builds on'}.`)
       }
       if (problems.length) refuse(`The plan is not saved:\n- ${problems.join('\n- ')}`)
       const warning = checkWriting(run, runTextProblems(run, 'spec.md', ...added.map((t) => `tickets/${t.id}.md`)), 'Correct these files, then run plan again.')
-      for (const t of added) run.tickets.push({ id: t.id, title: t.title.trim(), kind: t.kind, blockedBy: t.blockedBy, state: 'todo', tries: 0, builder: null, commit: null, checks: {}, failures: [], allowed: [], cause: null, craft: craft.get(t.id) ?? [] })
+      for (const t of added) run.tickets.push({ id: t.id, title: t.title.trim(), kind: t.kind, blockedBy: t.blockedBy, state: 'todo', tries: 0, builder: null, commit: null, checks: {}, failures: [], allowed: [], cause: null, craft: craft.get(t.id) ?? [], control: t.control ? { builder: null } : null })
       run.scenarios ??= scenariosHash(run)
       const map = run.settings.diagrams === 'off' ? '' : `\n\nMap for the user:\n${drawPlan(run.tickets, run.settings.diagrams)}\n`
       const unused = unusedRules(run)
@@ -708,6 +750,93 @@ const commands = {
       if (what === 'scenarios') run.scenarios = scenariosHash(run)
       run.approvals[what] = { answer, at: now(), ...(what === 'plan' ? { tickets: run.tickets.map((t) => t.id) } : {}), ...(what === 'finish' ? { commit: must(root.path, 'rev-parse', run.branch) } : {}) }
       return `Recorded. Next: ${nextStep(run)}`
+    })
+  },
+
+  agent([kind, name]) {
+    if (!name || !(kind === 'done' || AGENT_KINDS.includes(kind))) refuse(`Use: agent ${AGENT_KINDS.join('|')} <name>, or agent done <name>. "take" and "control" open the place of a builder.`)
+    if (!NAME.test(name)) refuse('Give the subagent a short name with small letters, digits and "-".')
+    return change((run) => {
+      const known = (run.agents ?? []).find((a) => a.name === name)
+      if (kind === 'done') {
+        if (!known) refuse(`No subagent has the name "${name}".`)
+        closeAgent(run, name)
+        return `The place of ${name} is free.`
+      }
+      if (known?.open) refuse(`"${name}" has an open place already.`)
+      const places = kind === 'other' ? Infinity : run.settings.subagents[kind] ?? 0
+      if (!places) refuse(`The settings give no subagent for "${kind}", so the main session does it.`)
+      const open = openAgents(run, kind)
+      if (open.length >= places) refuse(`All ${places} places for "${kind}" are in use: ${open.map((a) => a.name).join(', ')}. When one returns, run: agent done <name>`)
+      if (known?.kind === kind) { known.open = true; return `${name} has its place again. Resume it with a message. It does not count as a new subagent.` }
+      addAgent(run, kind, name)
+      return `${name} has a place for "${kind}". Subagent ${run.agents.length} of ${run.settings.limits.maxAgents}. Put "${name}" in the description when you start it.`
+    })
+  },
+
+  control([id], o) {
+    const builder = requireText(o.builder, '--builder <name>')
+    return change((run) => {
+      const t = ticketOf(run, id)
+      if (!t.control) refuse(`Ticket "${id}" has no control build. The plan sets it: "control": true.`)
+      if (t.control.builder) refuse(`The control build of "${id}" exists already.`)
+      if (!['building', 'built'].includes(t.state)) refuse(`Run first: take ${id} --builder <name>`)
+      if (sameName(builder, t.builder)) refuse(`"${builder}" builds this ticket and knows its craft rules. Use a different subagent.`)
+      const places = run.settings.subagents.control
+      if (openAgents(run, 'control').length >= places) refuse(`All ${places} places for control builds are in use. Wait for one to finish.`)
+      addAgent(run, 'control', builder)
+      const base = must(root.path, 'merge-base', run.branch, branchOf(run, t))
+      const branch = `${run.branch}-${controlName(t)}`
+      const tree = addTree(run, controlName(t), branch, base)
+      const file = runDir(run, 'tickets', `${controlName(t)}.md`)
+      writeFileSync(file, readFileSync(runDir(run, 'tickets', `${id}.md`), 'utf8').replace(/^\*\*Craft rules:\*\*.*\r?\n/m, ''))
+      Object.assign(t.control, { builder, base })
+      return [`Control build of ${id}, builder ${builder}.`, `Worktree: ${tree}`, `Branch: ${branch}`, `Ticket: ${file}`, 'Give it the normal builder brief, without the craft rules. Do not say that it is a control build.', `Put "${builder}" in the description of the subagent.`].join('\n')
+    })
+  },
+
+  compare([id], o) {
+    const by = requireText(o.by, '--by <name of the judge>')
+    const evidence = requireText(o.evidence, '--evidence <what the judge saw>')
+    if (!WINNERS.includes(o.winner)) refuse(`Add --winner with one of: ${WINNERS.join(', ')}. Use "none" if the control build is not finished.`)
+    return change((run) => {
+      const t = ticketOf(run, id)
+      if (!t.control) refuse(`Ticket "${id}" has no control build.`)
+      if (t.control.winner) refuse(`The builds of "${id}" are compared already.`)
+      let commit = null
+      if (o.winner !== 'none') {
+        sameCommit(run, t)
+        if (!t.control.builder) refuse(`Run first: control ${id} --builder <name>`)
+        if ([t.builder, t.control.builder].some((b) => sameName(b, by))) refuse(`"${by}" built one of the two, so "${by}" cannot judge them.`)
+        requireChecker(run, by)
+        const tree = treeOf(run, controlName(t))
+        if (must(tree, 'status', '--porcelain')) refuse(`The control build has changes that are not committed: ${tree}`)
+        commit = must(tree, 'rev-parse', 'HEAD')
+        if (commit === t.control.base) refuse('The control build has no commit. Wait for it, or use --winner none.')
+      }
+      closeAgent(run, by)
+      closeAgent(run, t.control.builder)
+      Object.assign(t.control, { winner: o.winner, by, evidence, commit })
+      const kept = commit ? dropTree(run, controlName(t)) : ''
+      return `Recorded.${o.winner === 'control' ? ` The build without the rules is better. If the user is there, ask which one to use. For the control build: use-control ${id} --answer <words>. If nobody can answer, keep the build with the rules. The report names the other branch.` : ''}${kept} Next: ${nextStep(run)}`
+    })
+  },
+
+  'use-control'([id], o) {
+    const answer = requireText(o.answer, "--answer <the user's words>")
+    return change((run) => {
+      const t = ticketOf(run, id)
+      if (!t.control?.commit) refuse(`Ticket "${id}" has no control build that was compared.`)
+      if (t.control.used) refuse(`Ticket "${id}" uses its control build already.`)
+      sameCommit(run, t)
+      const tree = treeOf(run, t.id)
+      if (must(tree, 'status', '--porcelain')) refuse(`The worktree has changes that are not committed: ${tree}`)
+      const kept = `${branchOf(run, t)}--brief`
+      must(root.path, 'branch', kept, t.commit)
+      must(tree, 'reset', '--hard', t.control.commit)
+      Object.assign(t, { state: 'building', builder: t.control.builder, commit: null, checks: {}, craft: [] })
+      t.control.used = answer
+      return `${id} continues with the control build. The first build stays on ${kept}. The craft rules do not apply to it. Next: built ${id}, and then all the checks.`
     })
   },
 
@@ -736,12 +865,14 @@ const commands = {
       if (open.length) refuse(`Ticket "${id}" waits for ${open.join(', ')}. Run: ready`)
       const places = Math.max(1, run.settings.subagents.build)
       if (run.tickets.filter((x) => x.state === 'building').length >= places) refuse(`All ${places} builder places are in use. Wait for a builder to finish.`)
+      if (run.settings.subagents.build > 0) addAgent(run, 'build', builder)
       const tree = addTree(run, t.id, branchOf(run, t), run.branch)
       Object.assign(t, { state: 'building', builder })
       const last = t.failures.at(-1)
       return [`${id}: try ${t.tries + 1} of ${maxTries(run)}, builder ${builder}.`, `Worktree: ${tree}`, `Branch: ${branchOf(run, t)}`, `Ticket: ${runDir(run, 'tickets', `${id}.md`)}`,
         ...(run.settings.prepare ? [`Prepare: ${run.settings.prepare}`] : []), `Checks: ${run.settings.checks.join(' ; ')}`, ...(last ? [`Last failure (${last.kind}): ${last.reason}`] : []), ...(needsCause(t) ? [`Cause note, before the fix: ${causeFile(run, t)}`] : []),
-        ...(t.craft?.length ? [`Craft rules, in ${runDir(run, 'craft')}:`, ...run.craft.filter((r) => t.craft.includes(r.id)).map((r) => `  ${r.id}: ${r.rule}`)] : [])].join('\n')
+        ...(t.craft?.length ? [`Craft rules, in ${runDir(run, 'craft')}:`, ...run.craft.filter((r) => t.craft.includes(r.id)).map((r) => `  ${r.id}: ${r.rule}`)] : []),
+        ...(run.settings.subagents.build > 0 ? [`Put "${builder}" in the description of the subagent.`] : []), ...(t.control && !t.control.builder ? [`Then start its control build: control ${id} --builder <other name>`] : [])].join('\n')
     })
   },
 
@@ -757,6 +888,7 @@ const commands = {
       const { cause, signs } = checkCause(run, t, must(tree, 'rev-parse', 'HEAD'))
       const warning = checkWriting(run, ticketWriting(run, t, must(tree, 'rev-parse', 'HEAD')), AMEND) + (signs.length ? `\nTell the checker to look at these. They can hide a failure:\n- ${signs.join('\n- ')}` : '')
       Object.assign(t, { state: 'built', commit: must(tree, 'rev-parse', 'HEAD'), checks: {}, cause })
+      closeAgent(run, t.builder)
       return `${id} is built at ${t.commit.slice(0, 8)}. Next: test ${id}${warning}${checkoutWarning(run)}`
     })
   },
@@ -790,6 +922,8 @@ const commands = {
       sameCommit(run, t)
       if (by.toLowerCase() === t.builder.toLowerCase()) refuse(`"${by}" built this ticket, so "${by}" cannot check it. Use a different agent.`)
       if (!t.checks.tests) refuse(`Run the project checks first: test ${id}`)
+      requireChecker(run, by)
+      closeAgent(run, by)
       if (o.fail !== undefined) return countTry(run, t, kinds.join(', '), by, requireText(o.fail, '--fail <reason>'))
       const evidence = requireText(o.evidence, '--evidence <what the checker saw>')
       const silent = kinds.includes('craft') ? (t.craft ?? []).filter((r) => !new RegExp(`(^|[^\\w-])${r}(?![\\w-])`).test(evidence)) : []
@@ -813,6 +947,7 @@ const commands = {
     return change((run) => {
       const t = ticketOf(run, id)
       if (t.state !== 'building') refuse(`Ticket "${id}" is "${t.state}". Only a ticket in "building" can be released. A failed check counts as a try: use fail or check --fail.`)
+      closeAgent(run, t.builder)
       Object.assign(t, { state: 'todo', builder: null })
       return `${id} is free again (${reason}). Its worktree keeps the work. Next: ${nextStep(run)}`
     })
@@ -824,7 +959,7 @@ const commands = {
       const t = ticketOf(run, id)
       sameCommit(run, t)
       const missing = missingChecks(run, t)
-      if (missing.length) refuse(`Ticket "${id}" still needs: ${missing.join(', ')}. ${missing[0] === 'tests' ? `Run: test ${id}` : `Run: check ${id} --by <name> --kind ${missing.join(',')} ...`}`)
+      if (missing.length) refuse(`Ticket "${id}" still needs: ${missing.join(', ')}. ${missing[0] === 'tests' ? `Run: test ${id}` : missing[0] === 'compare' ? `Run: ${t.control.builder ? '' : `control ${id} --builder <name>, then `}compare ${id} --by <judge> --winner <${WINNERS.join('|')}> --evidence <text>` : `Run: check ${id} --by <name> --kind ${missing.filter((k) => k !== 'compare').join(',')} ...`}`)
       refuseGuardProblems(run, t, t.commit)
       const tree = runTree(run)
       const dirty = must(tree, 'status', '--porcelain', '--untracked-files=no')
@@ -835,7 +970,7 @@ const commands = {
         git(tree, 'merge', '--abort')
         return change((fresh) => {
           Object.assign(ticketOf(fresh, id), { state: 'building', checks: {} })
-          return `${id} does not merge: ${merged.err}\nThis is not a failed try. A builder must merge ${run.branch} into ${branchOf(run, t)} in its worktree and solve the conflict. Then run: built ${id}, and do all checks again.`
+          return `${id} does not merge: ${merged.err}\nThis is not a failed try. A builder must merge ${run.branch} into ${branchOf(run, t)} in its worktree and solve the conflict. Resume the same builder. If it is gone, run: release ${id} --reason <text>, then take. Then run: built ${id}, and do all checks again.`
         })
       }
       const result = runCommands(tree, projectChecks(run), runDir(run, 'logs', `${id}-merged.log`))
@@ -854,6 +989,7 @@ const commands = {
     return change((run) => {
       const t = ticketOf(run, id)
       if (['done', 'parked'].includes(t.state)) refuse(`Ticket "${id}" is "${t.state}".`)
+      closeAgent(run, t.builder)
       Object.assign(t, { state: 'parked', reason, builder: null })
       return `${id} is parked. Next: ${nextStep(run)}`
     })
@@ -961,7 +1097,7 @@ const commands = {
 function main() {
   const text = { type: 'string' }
   try {
-    const { values, positionals: [name, ...rest] } = parseArgs({ allowPositionals: true, options: { idea: text, base: text, confirm: text, answer: text, builder: text, by: text, kind: text, pass: { type: 'boolean' }, fail: text, evidence: text, reason: text, result: text, method: text } })
+    const { values, positionals: [name, ...rest] } = parseArgs({ allowPositionals: true, options: { idea: text, base: text, confirm: text, answer: text, builder: text, by: text, kind: text, pass: { type: 'boolean' }, fail: text, evidence: text, reason: text, result: text, method: text, winner: text } })
     const command = Object.hasOwn(commands, name ?? '') ? commands[name] : refuse(`Use one of these commands: ${Object.keys(commands).join(', ')}`)
     console.log(command(rest, values))
   } catch (e) {

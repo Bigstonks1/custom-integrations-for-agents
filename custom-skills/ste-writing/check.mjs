@@ -15,11 +15,20 @@ const WORDS = [
   [/\bapproximately\b/i, '"approximately": use "about"'],
   [/\bin order to\b/i, '"in order to": use "to"'],
   [/\bperform(s|ed)? (the|a|an) \w+ of\b/i, '"perform the ... of": use the verb'],
+  [/\S\s+[\u2013\u2014]\s+\S|\p{L}\u2014\p{L}/u, 'a dash between two parts: use a period or a comma'],
+  [/\bit('s| is) (important|worth) (to note|noting)\b|\bworth noting\b/i, '"it is worth noting": delete it, and state the fact'],
+  [/\bnot (just|only|merely) [^.;:]{1,80}\bbut\b/i, '"not only X, but Y": state the point'],
+  [/\b(delve[sd]?|pivotal|crucial|vibrant)\b|\btestament to\b/i, 'a word that sounds generated ("delve", "pivotal", "crucial", "vibrant", "testament to"): use a plain word'],
+  [/\b(serves|stands) as\b|\bboasts\b/i, '"serves as" or "boasts": use "is" or "has"'],
+  [/\bI hope this helps\b|\blet me know if\b|\bfeel free to\b/i, 'a chat phrase: delete it'],
 ]
 const HINTS = [
   [/\b(has|have|had) been\b/i, 'use a simple tense'],
   [/\b(is|are|was|were|be) (?!nothing|something|anything|everything|missing|pending|string)\w{2,}ing\b/i, 'an "-ing" word as a verb: use a simple tense'],
   [/\b(is|are|was|were|be) \w+ed by\b/i, 'use the active voice'],
+  [/, (ensuring|highlighting|enabling|allowing|showcasing|making|providing)\b/i, 'a phrase at the end that can add no fact'],
+  [/\b(additionally|enhance[sd]?|foster[sed]*|showcase[sd]?|leverage[sd]?|seamless(ly)?|robust|landscape|underscores)\b/i, 'this word often sounds generated: use a plain word, or give the fact'],
+  [/\b(experts|studies|many people) (say|believe|show|agree)\b/i, 'name the source, or delete this'],
 ]
 
 // Code, links and quoted words are not our text. Each one counts as one word.
