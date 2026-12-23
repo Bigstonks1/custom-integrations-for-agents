@@ -20,6 +20,12 @@ Pick one, and say which:
 
 Only edit the verification skill's own directory (its SKILL.md, features/, and any harness scripts it owns). Never edit product code during a run: a behavior the map describes that the app no longer does is either doc drift (fix the map) or a product regression (report it, don't paper over it in docs).
 
+If the skill has a `map/` directory, do not edit it here. `/maintain-feature-map` owns it. If the harness is still broken at the end of the pass, do not offer that skill. Say that the harness must work first. Otherwise, offer it in the report, also after a **clean** pass, if one of these is true:
+
+- This pass changed `features/`.
+- Product code changed since the newest check commit at the top of `map/README.md` (`git diff --stat <commit>`, plus untracked files).
+- That commit is not in the git history.
+
 ## Pass
 
 0. **Locate the target.** Find the verification skill to maintain: the project-local skill whose body has launch/drive sections and a feature map (usually `.claude/skills/verify-*/`). Several candidates → ask which one; none → stop and point at `/create-verification-skill` instead of inventing a target.
@@ -42,4 +48,4 @@ Keep concise run notes (features covered, unreachable prerequisites, confirmed d
 
 ---
 
-Adapted for Claude Code from Lauren Tan's pstack `maintain-verification-skill` (github.com/cursor/plugins). MIT License, Copyright (c) 2026 Lauren Tan. Changes: `.claude/skills` paths, the user chooses the number of subagents, `Explore` subagents, no commit, push or PR unless asked.
+Adapted for Claude Code from Lauren Tan's pstack `maintain-verification-skill` (github.com/cursor/plugins). MIT License, Copyright (c) 2026 Lauren Tan. Changes: `.claude/skills` paths, the user chooses the number of subagents, `Explore` subagents, no commit, push or PR unless asked, `map/` left to `maintain-feature-map`.

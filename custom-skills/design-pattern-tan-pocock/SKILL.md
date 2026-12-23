@@ -31,7 +31,7 @@ The first time this skill runs in a session, look for a project-scope verificati
 - **None found:** ask the user (with `AskUserQuestion`) whether to run `create-verification-skill` now. Say that it writes `.claude/skills/verify-<app>/` in this project, starts the app, and drives one feature. If yes, read `~/.claude/skills/create-verification-skill/SKILL.md` and follow it. If no, go on without it, and prove changes by hand in step 7.
 - **Found:** ask the user whether to use the existing `verify-<app>` skill to prove changes in step 7. Name the skill and its features. If several exist, ask which one.
 
-Never create or run a verification skill without a yes. Always create it in project scope, never in `~/.claude/skills/`. If the map looks out of date, offer `/maintain-verification-skill`; do not run it without a yes.
+Never create or run a verification skill without a yes. Always create it in project scope, never in `~/.claude/skills/`. If the `features/` files look out of date, offer `/maintain-verification-skill`. If `map/` looks out of date, offer `/maintain-feature-map`. Do not run either without a yes.
 
 ## 2. Work in this order
 
