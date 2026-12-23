@@ -102,8 +102,8 @@ function fileRule({ input, root, run, bind, improveDirs }, path) {
       if (!sub && isRunNote(settings, file)) return null
       return deny(`The run branch takes code only through a ticket and its checks. Make a ticket for ${file}.${report}`)
     }
-    const control = tree.endsWith('--control')
-    const ticket = run.tickets.find((t) => t.id === tree.replace(/--control$/, '') && (!control || t.control?.builder))
+    const control = tree.endsWith('--2')
+    const ticket = run.tickets.find((t) => t.id === tree.replace(/--2$/, '') && (!control || t.control?.builder))
     if (!ticket) return deny(`${tree} is not the worktree of a ticket.${report}`)
     if (control ? ticket.control.winner : ticket.state !== 'building') return deny(`Ticket ${tree} is "${ticket.state}", so nobody changes its files now. A checker only reads.${report}`)
     if (!sub && settings.subagents.build > 0) return deny('Builders write the code in this run. Send the change to the builder of the ticket, because you must not check your own code.')

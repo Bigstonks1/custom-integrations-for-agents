@@ -52,7 +52,7 @@ Open a place before you start a subagent. Put its name in the description of the
 - A builder: `F take` opens it.
 - All others: `F agent check|research|prototype|verify|other <name>`. When it returns: `F agent done <name>`. `F check` and `F compare` do this for you. A final reviewer and a judge are `check`. An agent that searches the code or replays a lesson is `other`.
 
-To continue a subagent that ran already, send it a message. That does not use a new place. If the total is used up, ask the user, or finish with what is done.
+To continue a subagent that ran already, open its place again with the same name, and send it a message. It does not count as a new one. A new subagent always gets a new name. If the total is used up, ask the user, or finish with what is done.
 
 ## 2. Start
 
@@ -114,21 +114,26 @@ If the plan needs approval, show the tickets, and then run `F approve plan --ans
 Repeat until `F ready` names no ticket and nobody builds:
 
 1. **Take.** For each ready ticket: `F take <id> --builder <name>`. It prints the worktree, the branch and the last failure. Start a subagent with the builder brief from `references/briefs.md`. Start all free places at the same time. Do not use `isolation: "worktree"`: that worktree starts from the default branch, not from the run branch.
-   **Control build.** If the ticket has `"control": true`, also run `F control <id> --builder <other name>`. It makes the same ticket without its craft rules. Start that builder at the same time, with the builder brief and no word about craft rules or a comparison.
-2. **Lock.** When the builder reports: `F built <id>`. If the writing rules refuse a text, send the list back to the same builder. Do the same if it refuses the cause note. The builder has the facts, so do not write the note yourself. If it could not finish: `F fail <id> --reason "<why>"`.
+   **Control build.** If the ticket has `"control": true`, also run `F control <id> --builder <other name>`. It makes the same ticket without its craft rules. Start that builder at the same time, with the builder brief. Say nothing about craft rules, the look note or a comparison. In your brief, do not use the word "control".
+2. **Lock.** When the builder reports: `F built <id>`. A ticket with craft rules needs a look note: the builder looked at its whole result, and made the weakest part better. If the writing rules refuse a text, send the list back to the same builder. Do the same if it refuses the cause note or the look note. The builder has the facts, so do not write the note yourself. If it could not finish: `F fail <id> --reason "<why>"`.
 3. **Test.** `F test <id>`. Run it in the background if the checks are slow.
 4. **Check.** Give a different agent the checker brief. Then record what it found:
    ```
    F check <id> --by <name> --kind accept,review --pass --evidence "<what it saw>"
    F check <id> --by <name> --kind review --fail "<reason that the next builder can use>"
    ```
-   `accept` (each acceptance criterion is true) always runs. `cause` (the cause is true, and the fix removes it) runs for each `fix`, and for each ticket that failed before. Give the checker the cause note, the log of the old code, and the list of signs from `F built`. `craft` runs for each ticket that names craft rules. Its evidence has one result for each id, from the running result and not from the code.
+   `accept` (each acceptance criterion is true) always runs. `cause` (the cause is true, and the fix removes it) runs for each `fix`, and for each ticket that failed before. Give the checker the cause note, the log of the old code, and the list of signs from `F built`.
+
+   `craft` runs for each ticket that names craft rules. Its evidence has one result for each id, from the running result and not from the code.
 
    `review` (the code is good) runs if review is on. Open the changed files yourself for a sample of the claims.
+
    **Compare.** For a ticket with a control build, give a new checker the judge brief, and then run `F compare`. If the control build is better, the user picks. After "use the control build": `F use-control <id> --answer "<words>"`, and then 2 again. If nobody can answer, keep the build with the rules.
 5. **Merge.** `F merge <id>`. After a conflict, the builder merges the run branch into its branch, and the ticket goes back to 2.
 
-A failed ticket gets a new builder with the reason. That reason is a symptom. The builder must find the cause before it changes the code, as `../root-cause/SKILL.md` says. If two tries fail for the same reason, do not send the same brief again. Read the code and the cause notes yourself. Then correct the ticket, split it, or give the builder a different approach.
+A failed ticket gets a builder with the reason. If the check named a small fault, continue the same builder: `F take` with its name, then a message. If the approach was wrong, start a new one.
+
+The reason is a symptom. The builder must find the cause before it changes the code, as `../root-cause/SKILL.md` says. If two tries fail for the same reason, do not send the same brief again. Read the code and the cause notes yourself. Then correct the ticket, split it, or give the builder a different approach.
 
 If the user must do something for one ticket (a key, an account, a decision that `spec.md` does not have), run `F park <id> --reason "<what you need>"`, and continue with the others.
 

@@ -44,7 +44,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { drawPlan } from './plan-map.mjs'
-import { readBrief } from '../craft-research/check.mjs'
+import { lookProblems, readBrief, readLook } from '../craft-research/check.mjs'
 import { hidingSigns, noteProblems, readNote } from '../root-cause/check.mjs'
 import { addedLines } from '../comment-rules/check.mjs'
 import { DEPENDENCY_CHOICES, diffProblems, globMatch, GUARD, isRunNote, MATCHER, sessionsDir, TEST_FILE } from './guard.mjs'
@@ -117,6 +117,7 @@ function planProblems(existing, added) {
     else if (byId.has(t.id)) problems.push(`Ticket "${t.id}" exists two times. Give each ticket its own id.`)
     else byId.set(t.id, t)
     if (typeof t?.title !== 'string' || !t.title.trim()) problems.push(`Ticket "${t?.id}" has no title.`)
+    if (t?.id?.includes?.('--')) problems.push(`Ticket "${t.id}": do not use "--" in an id. The factory adds it to names of its own.`)
     if (!KINDS.includes(t?.kind)) problems.push(`Ticket "${t?.id}" needs "kind": "fix" if it corrects wrong behaviour, or "feature" if it adds or changes behaviour.`)
     if (!Array.isArray(t?.blockedBy)) problems.push(`Ticket "${t?.id}" needs "blockedBy". Use [] if nothing blocks it.`)
   }
@@ -156,13 +157,18 @@ const needsPlanApproval = (run, t) => run.settings.approvals.includes('plan') &&
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase()
 const openAgents = (run, kind) => (run.agents ?? []).filter((a) => a.open && (!kind || a.kind === kind))
 
+// Returns "new", or "known" for a subagent that ran already: a message continues it, so it does not count again.
 function addAgent(run, kind, name) {
   const all = (run.agents ??= [])
+  const known = all.find((a) => a.kind === kind && sameName(a.name, name))
+  if (known?.open) refuse(`"${name}" has an open place already.`)
+  if (known) { known.open = true; return 'known' }
   const most = run.settings.limits.maxAgents
   if (all.length >= most) refuse(`This run used all of its ${most} subagents. Ask the user for a higher limit. Then save the settings and run: settings apply. Or finish with what is done.`)
   const other = all.find((a) => sameName(a.name, name) && a.kind !== kind)
   if (other) refuse(`"${name}" is a subagent for "${other.kind}" in this run. Give this one a different name.`)
   all.push({ name, kind, open: true })
+  return 'new'
 }
 
 function closeAgent(run, name) {
@@ -327,7 +333,8 @@ function runCommands(cwd, commands, logFile) {
     return { ok: true }
   } finally { closeSync(fd) }
 }
-const controlName = (t) => `${t.id}--control`
+// The builder of a control build sees this name, so the name does not say what it is.
+const controlName = (t) => `${t.id}--2`
 const projectChecks = (run) => [...(run.settings.prepare ? [run.settings.prepare] : []), ...run.settings.checks]
 
 function addTree(run, name, branch, from) {
@@ -408,6 +415,21 @@ function checkCause(run, t, commit) {
     refuse(`Ticket "${t.id}" is a workaround: ${note.fields.Fix}\n${run.settings.guard.workarounds === 'block' ? 'The settings do not allow one. Fix the cause, or park the ticket.' : `Fix the cause. If that is not possible, ask the user, then run: allow ${t.id} workaround --answer <words>. If the user is away, park the ticket.`}`)
   }
   return { cause: { file, text: note.fields.Cause, damage: /^none:/i.test(note.fields.Damage) ? null : note.fields.Damage, workaround: note.workaround ? note.fields.Fix : null, noTest: t.kind === 'fix' && note.noTest ? note.fields.Test : null }, signs: seen }
+}
+
+const lookFile = (run, t) => runDir(run, 'evidence', `look-${t.id}.md`)
+
+// The builder of a ticket with craft rules must look at its whole result one time, and make the weakest part better.
+function checkLook(run, t) {
+  if (!t.craft?.length) return null
+  const file = lookFile(run, t)
+  const how = 'The builder writes it, as "Look note" in craft-research/references/brief.md says. This is not a failed try.'
+  if (!existsSync(file)) refuse(`Ticket "${t.id}" names craft rules, so it needs a look note.\nWrite ${file}. ${how}`)
+  const text = readFileSync(file, 'utf8')
+  const problems = lookProblems(text, runDir(run, 'evidence'))
+  if (problems.length) refuse(`The look note of "${t.id}" is not complete:\n- ${problems.join('\n- ')}\nCorrect ${file}. ${how}`)
+  const { Weakest: weakest, Changed: changed } = readLook(text)
+  return { weakest, changed }
 }
 
 // Runs the project checks on the old code with only the new tests. They must fail there, or they do not catch the bug.
@@ -593,6 +615,7 @@ function reportText(run) {
       const users = tickets.filter((t) => t.craft?.includes(r.id)).map((t) => `${t.id}: ${t.checks.craft ? `pass (${t.checks.craft.by})` : 'not checked'}`)
       return `- **${r.id}**: ${r.rule} ${users.length ? users.join(', ') : '**No ticket used it.**'}`
     }), ''] : []),
+    ...(tickets.some((t) => t.look) ? ['## What the builders saw in their results', '', ...tickets.filter((t) => t.look).map((t) => `- **${t.id}**: weakest: ${t.look.weakest.replace(/\s*\n\s*/g, ' ')} Changed: ${t.look.changed.replace(/\s*\n\s*/g, ' ')}`), ''] : []),
     ...(tickets.some((t) => t.control) ? ['## Control builds', '', ...tickets.filter((t) => t.control).map((t) => `- **${t.id}**: ${{ brief: 'the build with craft rules is better', control: '**the build without craft rules is better**', tie: 'a tie', none: 'not compared' }[t.control.winner] ?? 'not compared'}. ${t.control.evidence ?? ''}${t.control.commit ? ` Branch \`${run.branch}-${controlName(t)}\`.` : ''}${t.control.used ? ` You chose the control build: "${t.control.used}"` : ''}`), ''] : []),
     ...(failures.length ? ['## Failed tries', '', ...failures, ''] : []),
     '## Stages', '', ...(Object.keys(stages).length ? Object.entries(stages).map(([k, s]) => `- ${SWITCHES[k]}: **${s.result}**${s.method === 'hand' ? ', **by hand**: there was no `verify-<app>` skill, so this proof is weaker' : ''}. ${s.evidence}`) : ['- None recorded.']), '',
@@ -757,19 +780,17 @@ const commands = {
     if (!name || !(kind === 'done' || AGENT_KINDS.includes(kind))) refuse(`Use: agent ${AGENT_KINDS.join('|')} <name>, or agent done <name>. "take" and "control" open the place of a builder.`)
     if (!NAME.test(name)) refuse('Give the subagent a short name with small letters, digits and "-".')
     return change((run) => {
-      const known = (run.agents ?? []).find((a) => a.name === name)
       if (kind === 'done') {
-        if (!known) refuse(`No subagent has the name "${name}".`)
+        if (!(run.agents ?? []).some((a) => sameName(a.name, name))) refuse(`No subagent has the name "${name}".`)
         closeAgent(run, name)
         return `The place of ${name} is free.`
       }
-      if (known?.open) refuse(`"${name}" has an open place already.`)
+      if (openAgents(run).some((a) => sameName(a.name, name))) refuse(`"${name}" has an open place already.`)
       const places = kind === 'other' ? Infinity : run.settings.subagents[kind] ?? 0
       if (!places) refuse(`The settings give no subagent for "${kind}", so the main session does it.`)
       const open = openAgents(run, kind)
       if (open.length >= places) refuse(`All ${places} places for "${kind}" are in use: ${open.map((a) => a.name).join(', ')}. When one returns, run: agent done <name>`)
-      if (known?.kind === kind) { known.open = true; return `${name} has its place again. Resume it with a message. It does not count as a new subagent.` }
-      addAgent(run, kind, name)
+      if (addAgent(run, kind, name) === 'known') return `${name} has its place again. Resume it with a message. It does not count as a new subagent.`
       return `${name} has a place for "${kind}". Subagent ${run.agents.length} of ${run.settings.limits.maxAgents}. Put "${name}" in the description when you start it.`
     })
   },
@@ -791,7 +812,7 @@ const commands = {
       const file = runDir(run, 'tickets', `${controlName(t)}.md`)
       writeFileSync(file, readFileSync(runDir(run, 'tickets', `${id}.md`), 'utf8').replace(/^\*\*Craft rules:\*\*.*\r?\n/m, ''))
       Object.assign(t.control, { builder, base })
-      return [`Control build of ${id}, builder ${builder}.`, `Worktree: ${tree}`, `Branch: ${branch}`, `Ticket: ${file}`, 'Give it the normal builder brief, without the craft rules. Do not say that it is a control build.', `Put "${builder}" in the description of the subagent.`].join('\n')
+      return [`Control build of ${id}, builder ${builder}.`, `Worktree: ${tree}`, `Branch: ${branch}`, `Ticket: ${file}`, 'Give it the normal builder brief, without the craft rules and the look note. Do not say that it is a control build.', `Put "${builder}" in the description of the subagent.`].join('\n')
     })
   },
 
@@ -865,14 +886,15 @@ const commands = {
       if (open.length) refuse(`Ticket "${id}" waits for ${open.join(', ')}. Run: ready`)
       const places = Math.max(1, run.settings.subagents.build)
       if (run.tickets.filter((x) => x.state === 'building').length >= places) refuse(`All ${places} builder places are in use. Wait for a builder to finish.`)
-      if (run.settings.subagents.build > 0) addAgent(run, 'build', builder)
+      const agent = run.settings.subagents.build > 0 ? addAgent(run, 'build', builder) : null
       const tree = addTree(run, t.id, branchOf(run, t), run.branch)
       Object.assign(t, { state: 'building', builder })
       const last = t.failures.at(-1)
       return [`${id}: try ${t.tries + 1} of ${maxTries(run)}, builder ${builder}.`, `Worktree: ${tree}`, `Branch: ${branchOf(run, t)}`, `Ticket: ${runDir(run, 'tickets', `${id}.md`)}`,
         ...(run.settings.prepare ? [`Prepare: ${run.settings.prepare}`] : []), `Checks: ${run.settings.checks.join(' ; ')}`, ...(last ? [`Last failure (${last.kind}): ${last.reason}`] : []), ...(needsCause(t) ? [`Cause note, before the fix: ${causeFile(run, t)}`] : []),
         ...(t.craft?.length ? [`Craft rules, in ${runDir(run, 'craft')}:`, ...run.craft.filter((r) => t.craft.includes(r.id)).map((r) => `  ${r.id}: ${r.rule}`)] : []),
-        ...(run.settings.subagents.build > 0 ? [`Put "${builder}" in the description of the subagent.`] : []), ...(t.control && !t.control.builder ? [`Then start its control build: control ${id} --builder <other name>`] : [])].join('\n')
+        ...(t.craft?.length ? [`Look note, after the rules pass: ${lookFile(run, t)}`] : []),
+        ...(agent === 'new' ? [`Put "${builder}" in the description of the subagent.`] : agent ? [`${builder} ran already. Continue it with a message. If it is gone, use a different name for the new builder.`] : []), ...(t.control && !t.control.builder ? [`Then start its control build: control ${id} --builder <other name>`] : [])].join('\n')
     })
   },
 
@@ -886,8 +908,9 @@ const commands = {
       if (Number(must(tree, 'rev-list', '--count', `${run.branch}..HEAD`)) === 0) refuse(`Branch ${branchOf(run, t)} has no new commit. If the builder could not finish, run: fail ${id} --reason <text>`)
       refuseGuardProblems(run, t, must(tree, 'rev-parse', 'HEAD'))
       const { cause, signs } = checkCause(run, t, must(tree, 'rev-parse', 'HEAD'))
+      const look = checkLook(run, t)
       const warning = checkWriting(run, ticketWriting(run, t, must(tree, 'rev-parse', 'HEAD')), AMEND) + (signs.length ? `\nTell the checker to look at these. They can hide a failure:\n- ${signs.join('\n- ')}` : '')
-      Object.assign(t, { state: 'built', commit: must(tree, 'rev-parse', 'HEAD'), checks: {}, cause })
+      Object.assign(t, { state: 'built', commit: must(tree, 'rev-parse', 'HEAD'), checks: {}, cause, look })
       closeAgent(run, t.builder)
       return `${id} is built at ${t.commit.slice(0, 8)}. Next: test ${id}${warning}${checkoutWarning(run)}`
     })

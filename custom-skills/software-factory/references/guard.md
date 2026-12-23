@@ -83,7 +83,7 @@ It counts words and sentences, and finds words and patterns. It cannot see a com
 - A script can change a file outside the ticket worktrees in a way that the hook cannot read. `F built`, `F merge` and `F report` compare the user's checkout with its last known state, and the report names each changed file. They do not undo it, because the user can work there too.
 - Without the hook, `factory.mjs` still refuses a builder, a checker or a judge with no place. It cannot see a different subagent that starts without one.
 - The hook sees a start and not an end. `F agent done` frees a place, so a wrong "done" lets one more run at the same time. The total still holds.
-- A message to a subagent that ran already does not count as a new one.
+- A message to a subagent that ran already does not count as a new one, also when it builds a second try. With no hook, nobody sees a new subagent that starts under an old name.
 - It does not judge quality. A test that now accepts more than before is for the checker to find.
 - It does not replace the permission mode of Claude Code. "No opinion" from the guard means that the normal permission rules decide.
 

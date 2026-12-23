@@ -39,12 +39,16 @@ Build one ticket. Work only in this worktree: <path>. Branch: <branch>.
 Read first: <spec.md> (use the interfaces under "Shared modules", and do not change them), GLOSSARY.md if there is one, <ticket file>, CLAUDE.md of the project.
 <Craft rules in the ticket:> Read these rules in <craft folder>: <ids>. The result must meet each one, and a different agent checks it.
    They are the least that it must do. Read "Good examples" there too, and make something that a person would choose.
+   When the rules pass, look at your whole result as "How to look at it" there says. Compare it with a good example.
+   Name the weakest thing, also if no rule names it. Make it better one time, stay inside the ticket, and look again.
+   Write the look note in <path that F take printed>, as craft-research/references/brief.md says. Put its pictures in the same folder.
+   Check it: node <skills folder>/craft-research/check.mjs --look <note>.
    If a rule goes against the ticket or spec.md, the ticket wins. Say so when you return.
 Prepare: <command>. Checks that must pass: <commands>.
 Follow the rules in <skills folder>/design-pattern-tan-pocock/SKILL.md, steps 2 to 6. Do not ask its questions: nobody can answer.
 <Second or third try: the last try failed because <reason>. Read the work in the worktree first. Keep what is good.>
 <A fix, or a second or third try:> Find the cause before you change the code. Follow <skills folder>/root-cause/SKILL.md.
-   Write the cause note in <path that F take printed>, as root-cause/references/cause-note.md says. It is the only file that you write outside your worktree.
+   Write the cause note in <path that F take printed>, as root-cause/references/cause-note.md says. Outside your worktree, write only the notes that this brief names.
    Do not hide the symptom: no empty catch, retry, delay or special case, unless the state that it handles can correctly exist.
    Check it: node <skills folder>/root-cause/check.mjs <note> <run branch>.
    If you cannot prove the cause, stop and say what you tried. If only a workaround is possible, say so in the note.
@@ -78,7 +82,7 @@ Would the test fail if the behaviour was wrong? A criterion with no proof fails.
    Start the same cause in a different way. If it still fails, the fix is at the symptom.
    Is each of these signs for a state that can correctly exist: <signs from F built>? A cause that you cannot confirm is a fail.
 <craft, if the ticket names rules:> For each of these ids, do its "Check" from <craft folder> on the running result: <ids>.
-   Open the page, play the sound or read the text. Do not decide from the code alone. Give each id a pass or a fail, and what you saw.
+   Open the page, make your own picture of the sound or read the text, as "How to look at it" says. Do not decide from the code alone. Give each id a pass or a fail, and what you saw.
    A result that breaks only a number marked "our limit" gets a pass and a note. Also say what is dull or weak in the result, although it passes: that is a note.
 <review, if it is on:> Look for bugs, missing error cases, security problems, code outside the ticket,
 tests that now accept more than before,
@@ -92,7 +96,7 @@ Return: accept pass or fail, with one line for each criterion / cause pass or fa
 
 ## Judge brief
 
-For a ticket with a control build. Copy the two results to one folder with the names A and B, in a random order. Give screenshots, sounds or text, and not the branch names. Do not say how they were made.
+For a ticket with a control build. Copy the two results to one folder with the names A and B, in a random order. Give screenshots, sounds or text, and not the branch names. Make the pictures the same way for both, as "How to look at it" in the brief says. Make sounds equally loud. Do not say how they were made.
 
 ```
 Compare two results of one task. Read only: <folder>. Do not search for how they were made, and do not guess it.

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { briefProblems } from '../craft-research/check.mjs'
-import { project } from './factory.testkit.mjs'
+import { LOOK, project } from './factory.testkit.mjs'
 
 const rule = (id, check = 'Open the page. Each line has its name at its end.') => `### ${id}: Name each line at its end\n**Source:** skill: \`dataviz/SKILL.md\`, it says this.\n**Check:** ${check}\n`
-const brief = (...rules) => `# Craft: charts\n\n**For:** A user on a phone.\n**Looked at:** One skill.\n\n## Rules\n\n${rules.join('\n')}\n## Good examples\n\n- \`dataviz\`: one clear message.\n\n## Not settled\n\n- None.\n`
+const brief = (...rules) => `# Craft: charts\n\n**For:** A user on a phone.\n**Looked at:** One skill.\n\n## Rules\n\n${rules.join('\n')}\n## How to look at it\n\n\`npm start\`, then a screenshot.\n\n- A line with no name.\n\n## Good examples\n\n- \`dataviz\`: one clear message.\n\n## Not settled\n\n- None.\n`
 const GOOD = brief(rule('charts-1'), rule('charts-2'), rule('charts-3'))
 const RESEARCH = { stages: { research: 'gaps' }, subagents: { build: 1, check: 1, research: 1 } }
 const DONE = ['stage', 'research', '--result', 'pass', '--evidence', 'the dataviz skill']
@@ -35,6 +35,7 @@ test('a brief needs rules with an id, a source and a check that is not an opinio
     [brief(rule('charts-1', 'The chart looks very clean.'), rule('charts-2'), rule('charts-3')), /opinion \("looks very clean"\)/],
     [brief(rule('charts-1', ''), rule('charts-2'), rule('charts-3')), /"Check" is missing/],
     [GOOD.replace('- None.', ''), /Not settled/],
+    [GOOD.replace('`npm start`, then a screenshot.', 'Look at it.'), /How to look at it/],
     [GOOD.replace('- `dataviz`: one clear message.', '- Nice ones.'), /Good examples/],
     [GOOD.replace('A user on a phone.', ''), /\*\*For:\*\*/],
   ]
@@ -61,6 +62,29 @@ test('a run whose crafts need no research continues without rules', (t) => {
   p.ok('topics', 'none', '--answer', 'none')
   p.ok('stage', 'research', '--result', 'skipped', '--evidence', 'no craft')
   p.ok(...ticket(p, 'a', ''))
+})
+
+test('a ticket with craft rules needs a note that its builder looked at the result', (t) => {
+  const p = researched(t)
+  p.ok(...ticket(p, 'a', '**Craft rules:** charts-1'))
+  p.build('a', 'a.txt')
+  const note = p.files('evidence', 'look-a.md')
+  rmSync(note)
+  p.no(/needs a look note/, 'built', 'a')
+  const wrong = [
+    [LOOK.replace('The line has no name.', ''), /"\*\*Weakest:\*\*" is missing/],
+    [LOOK.replace('It has a name now.', 'none'), /write "none:" and the reason/],
+    [LOOK.replace('run.json', 'after.png'), /after\.png, which does not exist/],
+    [LOOK.replaceAll('`', ''), /in backticks/],
+  ]
+  for (const [text, pattern] of wrong) {
+    writeFileSync(note, text)
+    p.no(pattern, 'built', 'a')
+  }
+  writeFileSync(note, LOOK.replace('It has a name now.', 'none: each change made it worse.'))
+  p.ok('built', 'a')
+  p.summary()
+  assert.match(readFileSync(p.files('report.md'), 'utf8'), /What the builders saw[^]*a\*\*: weakest: The line has no name\. Changed: none: each change made it worse\./)
 })
 
 test('each ticket names its rules, and the builder and the checker get them', (t) => {

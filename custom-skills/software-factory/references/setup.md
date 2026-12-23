@@ -74,7 +74,7 @@ If ab-test is on, always add `design` to `approvals`. Tell the user: "I also sto
 | Do I add a guard hook for the time of the run? It stops an agent that leaves its ticket. | `guard.hook` | Yes. Name the file: `.claude/settings.local.json`. "No" keeps only the check of each ticket before its merge. |
 | A ticket needs a new package. What do I do? | `guard.newDependencies` | `ask`: I ask you, and park the ticket if you are away / `allow` / `block` |
 | Which files must a ticket not change without you? | `guard.protectedFiles` | The files that you found, by name. |
-| How far can the run go? | `limits` | 3 tries for each ticket, 12 tickets, and a total number of subagents (`maxAgents`). For the total, take 3 for each expected ticket, and add the researchers, prototypes and testers. Give the number for this idea. |
+| How far can the run go? | `limits` | 3 tries for each ticket, 12 tickets, and a total number of subagents (`maxAgents`). For the total, take 3 for each expected ticket. Add the researchers, prototypes and testers, and 2 for each control build. Give the number for this idea. |
 
 **Screen 5: text, workarounds and diagrams**
 

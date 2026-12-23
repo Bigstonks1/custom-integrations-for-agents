@@ -16,6 +16,8 @@ export const ALONE = {
 
 const NOTE = '**Symptom:** The check fails.\n**Reproduce:** `node check.mjs`\n**Seen:** broken app\n**Cause:** `check.mjs:2` finds a bad file.\n**Proof:** If the file goes, the check passes. It passed.\n**Ruled out:** none: one check exists.\n**Fix:** cause: the file is gone.\n**Same fault:** No other file.\n**Damage:** none: nothing is saved.\n**Guards:** none\n**Test:** none: the check finds it.\n'
 
+export const LOOK = '**Files:** `../run.json`\n**Saw:** One line with no name.\n**Weakest:** The line has no name.\n**Changed:** It has a name now.\n'
+
 // A project whose check fails when a file named "bad" exists, or when both "left" and "right" exist.
 export function project(t, overrides = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'factory test '))
@@ -59,8 +61,11 @@ export function project(t, overrides = {}) {
       return p.run('plan', p.json('plan.json', tickets.map(([id, ...blockedBy]) => ({ id, title: `Title ${id}`, kind: 'feature', blockedBy }))))
     },
     build(id, file, builder = 'bob') {
-      const note = p.ok('take', id, '--builder', builder).match(/Cause note, before the fix: (.*)/)?.[1]
+      const taken = p.ok('take', id, '--builder', builder)
+      const note = taken.match(/Cause note, before the fix: (.*)/)?.[1]
       if (note) writeFileSync(note, NOTE)
+      const look = taken.match(/Look note, after the rules pass: (.*)/)?.[1]
+      if (look) writeFileSync(look, LOOK)
       writeFileSync(join(p.tree(id), file), id)
       git(p.tree(id), 'add', '.')
       git(p.tree(id), 'commit', '-qm', id)

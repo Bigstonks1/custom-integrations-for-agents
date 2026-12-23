@@ -22,6 +22,11 @@ test('a run starts only with the code of the settings that the user saw', (t) =>
   p.no(/confirm code is wrong/, 'start', 'r1', '--idea', 'x', '--base', 'main', '--confirm', old)
 })
 
+test('a ticket id cannot look like the name of a second build', (t) => {
+  const p = project(t)
+  p.no(/do not use "--" in an id/, 'plan', p.json('plan.json', [{ id: 'a--2', title: 'A', kind: 'feature', blockedBy: [] }]))
+})
+
 test('the run leaves the user checkout and its branch alone', (t) => {
   const p = project(t)
   assert.equal(p.plan(['a']).ok, true)

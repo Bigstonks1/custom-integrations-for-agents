@@ -18,7 +18,7 @@ To update, run `git pull` in the clone and copy the folders again.
 | ab-test | Compares versions of a UI or a logic design: references, prototypes, your pick, then the real build |
 | asking-the-user | Picker and subagent-count rules that other skills point to |
 | comment-rules | Has a script that checks the comments of a change (Node 18+, git) |
-| craft-research | Finds what good work looks like in a craft (charts, interfaces, text, music) before the build. Writes a brief of rules with a source and a check. Has a script (Node 18+) |
+| craft-research | Finds what good work looks like in a craft (charts, interfaces, text, music) before the build. Writes a brief of rules with a source and a check, and a way to look at the result. Has scripts (Node 18+), and one of them draws a sound as a picture |
 | create-verification-skill | User-invoked only (`/create-verification-skill`) |
 | design-pattern-tan-pocock | Entry point that loads the rule skills |
 | diagramming | Asks once for the method: plain text, Mermaid, Excalidraw or draw.io |
@@ -49,7 +49,7 @@ To update, run `git pull` in the clone and copy the folders again.
 ## Test the scripts
 
 ```sh
-node --test custom-skills/self-improve/improve.test.mjs custom-skills/software-factory/factory.tickets.test.mjs custom-skills/software-factory/factory.merge.test.mjs custom-skills/software-factory/factory.stages.test.mjs custom-skills/software-factory/guard.test.mjs custom-skills/software-factory/writing.test.mjs custom-skills/software-factory/cause.test.mjs custom-skills/software-factory/craft.test.mjs custom-skills/software-factory/agents.test.mjs
+node --test custom-skills/craft-research/look.test.mjs custom-skills/self-improve/improve.test.mjs custom-skills/software-factory/factory.tickets.test.mjs custom-skills/software-factory/factory.merge.test.mjs custom-skills/software-factory/factory.stages.test.mjs custom-skills/software-factory/guard.test.mjs custom-skills/software-factory/writing.test.mjs custom-skills/software-factory/cause.test.mjs custom-skills/software-factory/craft.test.mjs custom-skills/software-factory/agents.test.mjs
 ```
 
 The tests use temporary folders. They do not start Claude, and they do not change `~/.claude`. They take about two minutes on Windows.
