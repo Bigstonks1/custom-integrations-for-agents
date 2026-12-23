@@ -22,13 +22,16 @@ To update, run `git pull` in the clone and copy the folders again.
 | diagramming | Asks once for the method: plain text, Mermaid, Excalidraw or draw.io |
 | domain-modeling | Keeps `GLOSSARY.md` and ADRs |
 | extract-taste | |
+| feature-map | User-invoked only (`/feature-map`). Maps every feature, service and connection. Uses the `verify-<app>` skill |
 | grill-me | User-invoked only (`/grill-me`). Writes no files |
 | grill-with-docs | User-invoked only (`/grill-with-docs`). Grilling and domain-modeling |
 | grilling | Interview in rounds until no decision is open |
 | improve-codebase-architecture | User-invoked only (`/improve-codebase-architecture`) |
 | in-your-own-words | User-invoked only (`/in-your-own-words`). Grilling uses it at the end |
+| maintain-feature-map | User-invoked only (`/maintain-feature-map`). Updates the feature map after the code changes |
 | maintain-verification-skill | User-invoked only (`/maintain-verification-skill`) |
 | module-design | |
+| pinpoint | User-invoked only (`/pinpoint <area>`). Zooms in on one part of the feature map |
 | react-state | |
 | ste-writing | |
 | test-rules | |
