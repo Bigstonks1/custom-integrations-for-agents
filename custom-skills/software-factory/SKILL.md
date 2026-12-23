@@ -1,0 +1,146 @@
+---
+name: software-factory
+description: End-to-end autonomous development in this Claude Code session, from an idea to a branch, a pull request or a merge. Asks how to run (grilling, ab-test, review, verify and QA, self-improve, approvals, end point, subagents), then plans tickets, builds them with tests in git worktrees, checks them, and reports. Can be resumed. Start with /software-factory <idea> or /software-factory resume.
+disable-model-invocation: true
+argument-hint: "<idea or spec path> | resume | settings"
+---
+
+# Software factory
+
+You run the factory. Builders build, other agents check, and `factory.mjs` keeps the state. The user decides how the run works at the start. Then you work alone.
+
+`F` = `node <this folder>/factory.mjs`. Run it in the project folder, not in a worktree. It refuses a step that breaks a rule, and says what to do. **Do not work around a refusal, and do not edit `run.json`.** After each command it names the next step. `F status` shows everything.
+
+The script holds these rules, so you do not have to count or remember:
+
+- A ticket starts only when its blockers are done, and a builder place is free.
+- 3 failed tries park a ticket. Tickets that do not depend on it continue.
+- The builder of a ticket cannot check it. A check is for one commit only.
+- The script runs the project checks itself, before and after each merge into the run branch. It undoes a merge that breaks them.
+- A run cannot end while a stage that is on has no result, or an approval is missing.
+- The report names each check that was off.
+
+| The user types | Do |
+|---|---|
+| `/software-factory <idea>` | Start at step 1. If a run is active, `F status` shows it. Ask: resume it, or end it. |
+| `/software-factory resume` | Go to [Resume](#resume). |
+| `/software-factory settings` | Do step 1 only. |
+
+## 1. Setup
+
+Read [`references/setup.md`](references/setup.md). It has the questions, and how to make them fit this project and idea.
+
+- **No saved settings:** find the facts, ask the three screens, then save: `F settings save <file.json>`.
+- **Saved settings:** run `F settings`. Show them, and ask: use them (recommended) / change some / ask everything again.
+
+`F settings` prints a confirm code. Use it only after the user said yes to exactly these settings.
+
+**The setup answers are the user's yes** for the subagents, the commits on the run branch, and the end point that they picked. Other skills ask about these again. Do not ask twice: [`references/other-skills.md`](references/other-skills.md) has the answer to give for each one.
+
+## 2. Start
+
+```
+F start <run-name> --idea "<one sentence>" --base <branch> --confirm <code>
+```
+
+This makes the branch `factory/<run>` and a worktree for it. The user's checkout does not change. All notes go in `.factory/runs/<run>/`. Git ignores that folder. `.factory/settings.json` is not ignored. The user decides if it goes into the repo.
+
+## 3. Decide
+
+1. **Grilling, if it is on:** follow `../grilling/SKILL.md` with the user. This is the last long talk before you work alone, so also ask about accounts, keys and services that the work needs.
+2. Write `.factory/runs/<run>/spec.md`: the goal, the decisions, what is out of scope, and how a person sees that it works. If grilling is off, write it from the idea and the code, and mark each choice that you made as an assumption. The report repeats them.
+3. **ab-test, if it is on:** follow `../ab-test/SKILL.md` for each design question that is still open, in `.factory/runs/<run>/ab-test/<name>`. Put the pick in `spec.md`. If nothing is open, record `skipped`.
+
+```
+F stage grilling --result pass --evidence "spec.md"
+F stage abTest --result pass --evidence "<question: pick and reason>"
+```
+
+If the user picks the design, stop at the scorecard and wait. Then run `F approve design --answer "<words>"`.
+
+## 4. Plan
+
+Split the spec into tickets. Write `.factory/runs/<run>/tickets/<id>.md` for each one, as [`references/briefs.md`](references/briefs.md) says. Then write `plan.json`, and run `F plan <file>`:
+
+```json
+[{ "id": "01-notes-list", "title": "A user sees the saved notes", "blockedBy": [] },
+ { "id": "02-search", "title": "A user finds a note by a word", "blockedBy": ["01-notes-list"] }]
+```
+
+- Each ticket is a thin slice through all the layers, and can be checked alone. One agent can finish it in one context.
+- A ticket is blocked only by a ticket that it cannot work without. Two tickets that change the same files also need an order.
+- In a new project, ticket 01 makes the app start and the checks pass.
+
+If the plan needs approval, show the tickets, and then run `F approve plan --answer "<words>"`. You can add tickets later with the same command. New ones need a new approval.
+
+## 5. Build
+
+Repeat until `F ready` names no ticket and nobody builds:
+
+1. **Take.** For each ready ticket: `F take <id> --builder <name>`. It prints the worktree, the branch and the last failure. Start a subagent with the builder brief from `references/briefs.md`. Start all free places at the same time. Do not use `isolation: "worktree"`: that worktree starts from the default branch, not from the run branch.
+2. **Lock.** When the builder reports: `F built <id>`. If it could not finish: `F fail <id> --reason "<why>"`.
+3. **Test.** `F test <id>`. Run it in the background if the checks are slow.
+4. **Check.** Give a different agent the checker brief. Then record what it found:
+   ```
+   F check <id> --by <name> --kind accept,review --pass --evidence "<what it saw>"
+   F check <id> --by <name> --kind review --fail "<reason that the next builder can use>"
+   ```
+   `accept` (each acceptance criterion is true) always runs. `review` (the code is good) runs if review is on. Open the changed files yourself for a sample of the claims.
+5. **Merge.** `F merge <id>`. After a conflict, the builder merges the run branch into its branch, and the ticket goes back to 2.
+
+A failed ticket gets a new builder with the reason. If two tries fail for the same reason, do not send the same brief again: read the code yourself, correct the ticket or split it, or give the builder a different approach.
+
+If the user must do something for one ticket (a key, an account, a decision that `spec.md` does not have), run `F park <id> --reason "<what you need>"`, and continue with the others.
+
+## 6. Final stages
+
+Do the stages that are on, in this order. Record each one with `F stage <name> --result pass|fail|skipped --evidence "<text>"`.
+
+1. **review:** an agent that built nothing reads the full diff of the run branch against the base. It looks for what a ticket review cannot see: duplicate code, two ways to do one thing, and gaps against `spec.md`.
+2. **verify:** drive the real app from the run worktree with the project's `verify-<app>` skill, then follow `../qa/SKILL.md` with the target `diff`. Copy the evidence to `.factory/runs/<run>/evidence/`.
+3. **selfImprove:** read `../self-improve/SKILL.md`, and follow "In a software-factory run".
+
+A problem becomes a new ticket: `F plan <file>`, then step 5. Do the stage again after it. Do at most 3 rounds. Then record `fail` with what is left. If a commit lands after verify, check again what it can affect, and record verify again.
+
+## 7. Report and deliver
+
+1. Write `.factory/runs/<run>/summary.md`, in STE and at most one page: what a user can do now, how to try it, the choices that you made alone, the risks, and what the user must do next. Do not hide a parked ticket or a failed stage.
+2. `F report` adds the tickets, the tries, the stages, the approvals and the list of what was off.
+3. If the user approves the end, show the report, and then run `F approve finish --answer "<words>"`.
+4. `F gate`. If it refuses, do what it says.
+5. Deliver, as far as the user picked and no further:
+   - **branch:** nothing more. Do not push.
+   - **pull-request:** push the run branch, and open the pull request with the report as its text.
+   - **merged:** if there is a remote, open a pull request, wait for its checks, and merge it. Do not bypass a protection rule or a required review. If there is no remote, merge into the base in the user's checkout. If that checkout has changes, stop and ask.
+6. `F finish --result <branch, link or commit>`. It removes the run worktree, and keeps the branch.
+7. Tell the user the result, the path of `report.md`, what was off, and what is parked.
+
+## When to stop and ask
+
+After the setup, stop only for:
+
+- An approval that the user picked.
+- A blocker that stops all the tickets that are left. One blocked ticket is parked.
+- A step that cannot be undone, and that the setup did not name: delete data, change production, send a message to a person, pay, publish a package, force-push, or make a secret public.
+
+Do not stop to give progress or to ask "Do I continue?". For a decision that can be undone, choose, and write it in `summary.md`.
+
+If the user changes how the run works, save the new settings, show them, and run `F settings apply --confirm <code>`.
+
+## Resume
+
+1. Run `F status`. It shows the settings, the tickets and the next step. The settings of the run stay the same. Do not ask the setup again.
+2. Read `spec.md`, and the files of the open tickets.
+3. A ticket in "building" has no builder if this session did not start one. Run `F release <id> --reason "the session stopped"`. Its worktree keeps the work, and it costs no try. Tell the next builder to read that work first.
+4. Continue at the step that `F status` names.
+
+## Without Node or git
+
+- **No git:** the factory cannot run. Offer `git init` and one first commit. Do it only after a yes.
+- **No Node:** keep `.factory/runs/<run>/run.md` by hand, with one row for each ticket: state, blockers, failed tries, builder, checker, commit. Update it before you do the next thing. Follow the rules at the top of this file. Run the checks yourself in the ticket worktree, and again after each merge. Tell the user that nothing enforces the rules in this run.
+
+## Sources
+
+- Matt Pocock: `implement-spec`, `to-tickets` and `software-factory` skills (github.com/mattpocock/skills at commit `6634aff`, MIT), for thin tickets with blockers, one new agent and one worktree for each ticket, the run branch, and a limit on each loop. His `software-factory` designs a system on servers. This one runs in your session.
+- Lauren Tan: pstack `autopilot-full` and `autonomous-run` playbooks (github.com/cursor/plugins at commit `48669ee`, MIT), for checks by agents that did not write the code, checks for one commit, work that a new agent can continue, and when to stop.
+- Rewritten in our own words. The script, the setup, the switches, the approvals, the 3 tries and the report are ours.

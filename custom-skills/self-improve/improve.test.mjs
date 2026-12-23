@@ -1,0 +1,213 @@
+// Run with: node --test custom-skills/self-improve/improve.test.mjs
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { delimiter, dirname, join } from 'node:path'
+import { test } from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+
+const SCRIPT = fileURLToPath(new URL('./improve.mjs', import.meta.url))
+const SKILL = '---\nname: notes\ndescription: Writes notes.\n---\n\nUse tabs.\n'
+
+function world(t, setup = {}) {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'improve test ')))
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }))
+  const w = {
+    dir,
+    write(path, text) { const full = join(dir, path); mkdirSync(dirname(full), { recursive: true }); writeFileSync(full, text); return full },
+    read: (path) => readFileSync(join(dir, path), 'utf8'),
+    has: (path) => existsSync(join(dir, path)),
+    path: (path) => join(dir, path),
+    run(args, { input, env } = {}) {
+      const { SELF_IMPROVE_CHILD, ...clean } = process.env
+      const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd: join(dir, 'project'), input, encoding: 'utf8', env: { ...clean, CLAUDE_CONFIG_DIR: join(dir, 'claude'), SELF_IMPROVE_HOME: join(dir, 'state'), GIT_CEILING_DIRECTORIES: dir, ...env } })
+      return { ok: r.status === 0, text: r.stdout + r.stderr }
+    },
+    ok(...args) { const r = w.run(args); assert.ok(r.ok, `${args.join(' ')}\n${r.text}`); return r.text },
+    no(pattern, ...args) { const r = w.run(args); assert.ok(!r.ok, `${args.join(' ')} was accepted\n${r.text}`); assert.match(r.text, pattern) },
+    begin(path, ...more) { return w.ok('begin', join(dir, path), '--why', 'spaces, not tabs', '--behaviour', 'yes', ...more).match(/Edit (\d+)/)[1] },
+    commit: (id, ...more) => w.ok('commit', id, '--proof', 'replay', '--evidence', 'new skill used spaces', ...more),
+  }
+  mkdirSync(join(dir, 'project'))
+  w.write('repo/notes/SKILL.md', SKILL)
+  w.write('claude/skills/notes/SKILL.md', SKILL.replaceAll('\n', '\r\n'))
+  w.ok('setup', 'save', w.write('setup.json', JSON.stringify({ targets: ['skills', 'checks'], approval: 'alone', hook: 'note', copy: 'source', sourceDir: join(dir, 'repo'), unattended: 'review', ...setup })))
+  return w
+}
+
+const FIXED = SKILL.replace('tabs', 'spaces')
+
+test('a setup that contradicts itself is refused', (t) => {
+  const w = world(t)
+  const file = w.write('bad.json', JSON.stringify({ targets: ['memory'], approval: 'ask', hook: 'note', copy: 'source', unattended: 'review' }))
+  const r = w.run(['setup', 'save', file])
+  for (const part of [/"targets" must be a list/, /"unattended" must be "propose"/, /"sourceDir" must be the full path/]) assert.match(r.text, part)
+  assert.equal(JSON.parse(w.ok('setup')).approval, 'alone')
+})
+
+test('an edit of the source reaches the installed copy, and undo puts back both', (t) => {
+  const w = world(t)
+  const id = w.begin('repo/notes')
+  w.write('repo/notes/SKILL.md', FIXED)
+  w.write('repo/notes/references/depth.md', 'more')
+  w.commit(id)
+  assert.equal(w.read('claude/skills/notes/SKILL.md'), FIXED)
+  assert.equal(w.has('claude/skills/notes/references/depth.md'), true)
+  assert.match(w.ok('diff', id), /-Use tabs\.[^]*\+Use spaces\./)
+  w.ok('undo', id)
+  assert.equal(w.read('repo/notes/SKILL.md'), SKILL)
+  assert.match(w.read('claude/skills/notes/SKILL.md'), /Use tabs/)
+  assert.equal(w.has('claude/skills/notes/references/depth.md'), false)
+})
+
+test('a change in the installed copy is not lost without an answer', (t) => {
+  const w = world(t)
+  w.write('claude/skills/notes/SKILL.md', `${SKILL}Local rule.\n`)
+  const id = w.begin('repo/notes')
+  w.write('repo/notes/SKILL.md', FIXED)
+  w.no(/would lose those changes/, 'commit', id, '--proof', 'review', '--evidence', 'x')
+  w.commit(id, '--sync', 'skip')
+  assert.match(w.read('claude/skills/notes/SKILL.md'), /Local rule/)
+})
+
+test('paths that the setup does not allow are refused with the way out', (t) => {
+  const w = world(t)
+  const begin = (path) => ['begin', w.path(path), '--why', 'x', '--behaviour', 'no']
+  w.no(/Use: .*repo.notes/, ...begin('claude/skills/notes'))
+  w.no(/does not allow "claude-md"/, ...begin('project/CLAUDE.md'))
+  w.no(/does not edit settings files/, ...begin('claude/settings.json'))
+  w.no(/synced from claude\.ai/, ...begin('claude/skills/synced/pdf'))
+  w.no(/belongs to a plugin/, ...begin('claude/plugins/cache/x/SKILL.md'))
+  w.no(/not in this project/, ...begin('elsewhere/a.js'))
+  w.ok(...begin('project/.claude/skills/verify-app'))
+  w.ok(...begin('project/eslint.config.js'))
+})
+
+test('approve-each mode and self-improve itself need the words of the user', (t) => {
+  const ask = world(t, { approval: 'ask', unattended: 'propose' })
+  ask.no(/user approves each edit/, 'begin', ask.path('repo/notes'), '--why', 'x', '--behaviour', 'no')
+  ask.begin('repo/notes', '--approved', 'yes')
+  const alone = world(t)
+  alone.write('repo/self-improve/SKILL.md', SKILL.replace('name: notes', 'name: self-improve'))
+  alone.no(/itself always needs the user/, 'begin', alone.path('repo/self-improve'), '--why', 'x', '--behaviour', 'no')
+})
+
+test('an edit without a change, without proof or with broken frontmatter is not logged', (t) => {
+  const w = world(t)
+  const id = w.begin('repo/notes')
+  w.no(/changed nothing/, 'commit', id)
+  w.write('repo/notes/SKILL.md', FIXED)
+  w.no(/how to prove it/, 'commit', id)
+  w.write('repo/notes/SKILL.md', 'Use spaces.\n')
+  w.no(/must start with frontmatter/, 'commit', id, '--proof', 'review', '--evidence', 'x')
+  w.no(/still open/, 'begin', w.path('repo/notes'), '--why', 'x', '--behaviour', 'no')
+  w.ok('cancel', id)
+  assert.equal(w.read('repo/notes/SKILL.md'), SKILL)
+})
+
+test('undo names the order, and refuses to lose a change made by hand', (t) => {
+  const w = world(t)
+  const first = w.begin('repo/notes')
+  w.write('repo/notes/SKILL.md', FIXED)
+  w.commit(first)
+  const second = w.begin('repo/notes')
+  w.write('repo/notes/SKILL.md', `${FIXED}Again.\n`)
+  w.commit(second)
+  w.no(new RegExp(`in this order: ${second}, ${first}`), 'undo', first)
+  w.ok('undo', second)
+  w.write('repo/notes/SKILL.md', `${FIXED}By hand.\n`)
+  w.no(/outside self-improve/, 'undo', first)
+})
+
+test('an archived skill and an undone new skill can both be found again', (t) => {
+  const w = world(t)
+  w.no(/--approved/, 'archive', w.path('repo/notes'), '--why', 'not used')
+  const id = w.ok('archive', w.path('repo/notes'), '--why', 'not used', '--approved', 'yes').match(/undo (\d+)/)[1]
+  assert.equal(w.has('repo/notes') || w.has('claude/skills/notes'), false)
+  w.ok('undo', id)
+  assert.equal(w.read('repo/notes/SKILL.md'), SKILL)
+  const fresh = w.begin('repo/fresh')
+  w.write('repo/fresh/SKILL.md', SKILL.replace('name: notes', 'name: fresh'))
+  w.commit(fresh)
+  assert.equal(w.has('claude/skills/fresh/SKILL.md'), true)
+  w.ok('undo', fresh)
+  assert.equal(w.has('repo/fresh') || w.has('claude/skills/fresh'), false)
+  assert.equal(w.has(`state/archive/${fresh}-new-fresh/SKILL.md`), true)
+})
+
+test('the hook changes only its own part of the settings file, and only after a yes', (t) => {
+  const w = world(t)
+  const theirs = { model: 'opus', hooks: { SessionEnd: [{ hooks: [{ type: 'command', command: 'echo bye' }] }] } }
+  const file = w.write('claude/settings.json', JSON.stringify(theirs))
+  w.no(/clear yes/, 'hook', 'install', '--settings', file)
+  w.ok('hook', 'install', '--settings', file, '--answer', 'yes')
+  w.ok('hook', 'install', '--settings', file, '--answer', 'yes')
+  const after = JSON.parse(w.read('claude/settings.json'))
+  assert.equal(after.model, 'opus')
+  assert.equal(after.hooks.SessionEnd.length, 2)
+  assert.deepEqual(after.hooks.SessionStart[0].hooks[0].args.slice(1), ['on-session-start'])
+  w.ok('hook', 'remove', '--settings', file, '--answer', 'yes')
+  assert.deepEqual(JSON.parse(w.read('claude/settings.json')), theirs)
+  const none = world(t, { hook: 'none' })
+  none.no(/no hook/, 'hook', 'install', '--settings', none.path('claude/settings.json'), '--answer', 'yes')
+})
+
+const end = (w, id, size = 30_000) => ({ input: JSON.stringify({ session_id: id, transcript_path: w.write(`t/${id}.jsonl`, 'x'.repeat(size)), cwd: w.path('project'), hook_event_name: 'SessionEnd', reason: 'other' }) })
+const start = (w, cwd = w.path('project')) => ({ input: JSON.stringify({ session_id: 'new', cwd, hook_event_name: 'SessionStart', source: 'startup' }) })
+
+test('a note at the end of a session becomes an offer in the same project only', (t) => {
+  const w = world(t)
+  assert.equal(w.run(['on-session-start'], start(w)).text, '')
+  assert.equal(w.run(['on-session-end'], end(w, 'tiny', 100)).ok, true)
+  assert.equal(w.run(['on-session-end'], end(w, 'long')).ok, true)
+  const offer = JSON.parse(w.run(['on-session-start'], start(w)).text)
+  assert.match(offer.hookSpecificOutput.additionalContext, /1 ended session.*\/self-improve pending/)
+  assert.equal(w.run(['on-session-start'], start(w, w.path('repo'))).text, '')
+  assert.match(w.ok('pending'), /long\.jsonl/)
+  w.ok('close', 'long')
+  assert.equal(w.ok('pending').trim(), 'Nothing waits.')
+})
+
+// Puts a program named "claude" on the PATH that returns a fixed answer.
+function fakeClaude(w, answer) {
+  const js = w.write('bin/fake.mjs', `import { readFileSync, writeFileSync } from 'node:fs'\nwriteFileSync(${JSON.stringify(w.path('seen.json'))}, JSON.stringify({ args: process.argv.slice(2), prompt: readFileSync(0, 'utf8'), child: process.env.SELF_IMPROVE_CHILD }))\nconsole.log(${JSON.stringify(answer)})\n`)
+  if (process.platform === 'win32') w.write('bin/claude.cmd', `@"${process.execPath}" "${js}" %*\r\n`)
+  else chmodSync(w.write('bin/claude', `#!/bin/sh\nexec "${process.execPath}" "${js}" "$@"\n`), 0o755)
+  // Only the fake and git: the real claude must not start in a test.
+  const key = Object.keys(process.env).find((k) => k.toLowerCase() === 'path')
+  const rest = process.env[key].split(delimiter).filter((d) => d && !['claude', 'claude.exe', 'claude.cmd'].some((n) => existsSync(join(d, n))))
+  return { [key]: [w.path('bin'), ...rest].join(delimiter) }
+}
+
+test('the background review applies safe edits with a log, and leaves the rest for the user', async (t) => {
+  const w = world(t, { hook: 'background' })
+  const at = w.path('repo/notes/SKILL.md')
+  const env = fakeClaude(w, `Here it is:\n${JSON.stringify([
+    { path: at, why: 'spaces', behaviour: true, old: 'Use tabs.', new: 'Use $& spaces.' },
+    { path: at, why: 'gone', behaviour: true, old: 'not in the file', new: 'x' },
+    { path: w.path('claude/settings.json'), why: 'bad', behaviour: true, old: '{', new: '{}' },
+  ])}`)
+  assert.equal(w.run(['on-session-end'], { ...end(w, 's1'), env }).ok, true)
+  for (let i = 0; i < 100 && !/proposal 2/.test(w.ok('pending')); i++) await sleep(300)
+  const pending = w.ok('pending')
+  assert.match(pending, /applied in the background: 0001/)
+  assert.doesNotMatch(pending, /proposal 3/)
+  assert.match(w.read('claude/skills/notes/SKILL.md'), /Use \$& spaces\./)
+  const seen = JSON.parse(w.read('seen.json'))
+  assert.equal(seen.child, '1')
+  assert.equal(seen.args[seen.args.indexOf('--tools') + 1], 'Read,Grep,Glob')
+  assert.match(seen.prompt, /s1\.jsonl/)
+  assert.equal(w.run(['on-session-end'], { ...end(w, 's2'), env: { ...env, SELF_IMPROVE_CHILD: '1' } }).ok, true)
+  assert.doesNotMatch(w.ok('pending'), /s2/)
+})
+
+test('with approve-each, the background review only proposes', (t) => {
+  const w = world(t, { hook: 'background', approval: 'ask', unattended: 'propose' })
+  w.write('state/sessions/s1.json', JSON.stringify({ session: 's1', transcript: w.write('t/s1.jsonl', 'x'), cwd: w.path('project'), endedAt: '2026-01-01', proposals: [], applied: [] }))
+  const env = fakeClaude(w, JSON.stringify([{ path: w.path('repo/notes/SKILL.md'), why: 'spaces', behaviour: true, old: 'Use tabs.', new: 'Use spaces.' }]))
+  assert.equal(w.run(['review-session', 's1'], { env }).ok, true)
+  assert.equal(w.read('repo/notes/SKILL.md'), SKILL)
+  assert.match(w.ok('pending'), /proposal 1[^]*Use spaces/)
+})

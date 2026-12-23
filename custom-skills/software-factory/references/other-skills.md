@@ -1,0 +1,22 @@
+# Other skills in a run
+
+Other skills ask the user before they start subagents, write files or commit. In a run, the user answered in the setup. Give the answer from this table, and do not ask again. This is true only for the choices that the setup named. A step that cannot be undone still needs the user.
+
+A skill with `disable-model-invocation: true` cannot be started with the Skill tool. Read its file, and follow it. These are `qa`, `self-improve`, `create-verification-skill`, `feature-map` and `maintain-feature-map`.
+
+| Skill | What it asks | Answer in a run |
+|---|---|---|
+| `asking-the-user` | How many subagents | The number in `subagents` for that stage |
+| `grilling` | The decisions, the diagram method, the last confirmation | Ask the user. Grilling is the part where the user is there. Its confirmation also approves `spec.md`, not the plan. |
+| `ab-test` | Direction and pick | With `design` in the approvals: ask the user. If not: take the recommendation, with `--by setup`. |
+| `ab-test` | How many versions to build | One. It becomes tickets. |
+| `design-pattern-tan-pocock` | Create or use a `verify-<app>` skill | Use it if verify is on. The setup answered if one is created. |
+| `create-verification-skill` | A yes to its path | The setup gave it. Work in the run worktree, and commit it on the run branch. |
+| `qa` | Which target | `diff`, from the run worktree, against the base |
+| `qa` | Make or update the feature map | If there is a map, update only the rows of the change. If there is none, use the `features/` files, and write in the report that there is no map. |
+| `qa` | Where tickets go, priorities, and a yes to send | Write a proven bug as a factory ticket. Do not send it to a tracker. Critical, high and medium bugs in the change get a ticket now. Put the others in `summary.md`. |
+| `qa` | "Is this behaviour correct?" | Use `spec.md`. If it does not say, choose, and put the question in `summary.md`. |
+| `domain-modeling` | A yes to an ADR | Write it on the run branch if a choice is hard to undo. Name it in `summary.md`. |
+| `self-improve` | Approval and proof | See "In a software-factory run" in its file |
+
+If a skill in this table is not installed, do the stage without it, and say so in the evidence of the stage.
