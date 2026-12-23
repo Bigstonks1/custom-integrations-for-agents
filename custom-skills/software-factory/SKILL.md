@@ -1,6 +1,6 @@
 ---
 name: software-factory
-description: End-to-end autonomous development in this Claude Code session, from an idea to a branch, a pull request or a merge. Asks how to run (grilling, ab-test, review, verify and QA, self-improve, approvals, end point, subagents), then plans tickets, builds them with tests in git worktrees, checks them, and reports. Can be resumed. Start with /software-factory <idea> or /software-factory resume.
+description: End-to-end autonomous development in this Claude Code session, from an idea to a branch, a pull request or a merge. Asks how to run (grilling, craft research, ab-test, review, verify and QA, self-improve, approvals, end point, subagents), then plans tickets, builds them with tests in git worktrees, checks them, and reports. Can be resumed. Start with /software-factory <idea> or /software-factory resume.
 disable-model-invocation: true
 argument-hint: "<idea or spec path> | resume | settings"
 ---
@@ -18,6 +18,7 @@ The script holds these rules, so you do not have to count or remember:
 - A ticket that changes a protected file, deletes or skips a test, or adds a dependency stops until the user allows it.
 - Code reaches the run branch only through `F merge`.
 - A fix needs a proven cause: a cause note, a test that fails on the old code, and a different agent that checks the cause. A workaround stops until the user allows it.
+- With craft research on, each ticket names the craft rules that it must meet, and a different agent checks each one.
 - The builder of a ticket cannot check it. A check is for one commit only.
 - The script runs the project checks itself, before and after each merge into the run branch. It undoes a merge that breaks them.
 - A run cannot end while a stage that is on has no result, or an approval is missing.
@@ -59,16 +60,20 @@ This makes the branch `factory/<run>` and a worktree for it. The user's checkout
 
    This is the last long talk before you work alone. Also ask about the accounts, keys and services that the work needs.
 2. Write `.factory/runs/<run>/spec.md`: the goal, the decisions, what is out of scope, and how a person sees that it works. If grilling is off, write it from the idea and the code. Mark each choice that you made as an assumption. The report repeats them.
-3. **ab-test, if it is on:** follow `../ab-test/SKILL.md` for each design question that is still open. A saved pick from an earlier ab-test closes its question. Put each pick in `spec.md`. If nothing is open, record `skipped`.
+3. **Craft research, if it is on:** follow `../craft-research/SKILL.md`. Name at most 3 crafts that the result of this idea depends on, with the reason for each one. Ask the user, and record their answer: `F topics <name> ... --answer "<words>"`, or `F topics none --answer "<words>"`. The user is still there after the grilling, so ask then.
+
+   Each craft gets one brief in `.factory/runs/<run>/craft/<name>.md`. `gaps` searches the web only for what no installed skill covers. `all` searches for each craft. Start the researchers with the brief in `references/briefs.md`. Open one link of each brief yourself, and compare it with its rule.
+4. **ab-test, if it is on:** follow `../ab-test/SKILL.md` for each design question that is still open. A saved pick from an earlier ab-test closes its question. Put each pick in `spec.md`. If nothing is open, record `skipped`. A craft rule that all versions must meet is a constraint. Do not use it as a criterion too.
 
 ```
 F stage grilling --result pass --evidence "spec.md"
+F stage research --result pass --evidence "<which skills and pages gave the rules>"
 F stage abTest --result pass --evidence "<question: pick and reason>"
 ```
 
 **The user always picks the design.** Stop at the scores and wait. Before you record `pass`, run `F approve design --answer "<words>"`.
 
-4. **Hidden scenarios, if verify is on:** write `.factory/runs/<run>/hidden/scenarios.md` from the spec, as [`references/briefs.md`](references/briefs.md) says. Show them to the user if the user is there. A builder that knows the test can build for the test. So do not show them to a builder or a checker. Do not name their path.
+5. **Hidden scenarios, if verify is on:** write `.factory/runs/<run>/hidden/scenarios.md` from the spec, as [`references/briefs.md`](references/briefs.md) says. Show them to the user if the user is there. A builder that knows the test can build for the test. So do not show them to a builder or a checker. Do not name their path.
 
 ## 4. Plan
 
@@ -84,6 +89,7 @@ Then split the spec into tickets. Write `.factory/runs/<run>/tickets/<id>.md` fo
 - Each ticket is a thin slice through all the layers, and can be checked alone. One agent can finish it in one context.
 - A ticket is blocked only by a ticket that it cannot work without. Two tickets that change the same files also need an order.
 - `kind` is `fix` for a ticket that corrects wrong behaviour, and `feature` for all others. Each bug that a stage finds later is a `fix`.
+- With craft briefs, each ticket file has a line "**Craft rules:**" with the ids that it must meet, or "none:" and the reason. `F plan` lists each rule that no ticket uses.
 - In a new project, ticket 01 makes the app start and the checks pass.
 
 If a ticket needs a protected file or a new package, say so when you show the plan. After a yes: `F allow <id> <file> --answer "<words>"`.
@@ -104,7 +110,7 @@ Repeat until `F ready` names no ticket and nobody builds:
    F check <id> --by <name> --kind accept,review --pass --evidence "<what it saw>"
    F check <id> --by <name> --kind review --fail "<reason that the next builder can use>"
    ```
-   `accept` (each acceptance criterion is true) always runs. `cause` (the cause is true, and the fix removes it) runs for each `fix`, and for each ticket that failed before. Give the checker the cause note, the log of the old code, and the list of signs from `F built`. `review` (the code is good) runs if review is on. Open the changed files yourself for a sample of the claims.
+   `accept` (each acceptance criterion is true) always runs. `cause` (the cause is true, and the fix removes it) runs for each `fix`, and for each ticket that failed before. Give the checker the cause note, the log of the old code, and the list of signs from `F built`. `craft` runs for each ticket that names craft rules. Its evidence has one result for each id, from the running result and not from the code. `review` (the code is good) runs if review is on. Open the changed files yourself for a sample of the claims.
 5. **Merge.** `F merge <id>`. After a conflict, the builder merges the run branch into its branch, and the ticket goes back to 2.
 
 A failed ticket gets a new builder with the reason. That reason is a symptom. The builder must find the cause before it changes the code, as `../root-cause/SKILL.md` says. If two tries fail for the same reason, do not send the same brief again. Read the code and the cause notes yourself. Then correct the ticket, split it, or give the builder a different approach.

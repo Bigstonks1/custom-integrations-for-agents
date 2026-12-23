@@ -161,3 +161,13 @@ test('a run starts only when the installed hook really runs, and its end removes
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), theirs)
   assert.equal(existsSync(p.files('run.json')), true)
 })
+
+test('a researcher writes a craft brief only until the research stage ends', (t) => {
+  const p = project(t, { stages: { research: 'gaps' }, subagents: { build: 1, check: 1, research: 1 } })
+  enter(p)
+  const file = p.files('craft', 'charts.md')
+  assert.equal(write(p, file, { agent: 'r1' }), '')
+  p.ok('topics', 'none', '--answer', 'none')
+  p.ok('stage', 'research', '--result', 'skipped', '--evidence', 'no craft')
+  assert.match(write(p, file, { agent: 'r1' }), /^deny: .*does not write the notes/)
+})

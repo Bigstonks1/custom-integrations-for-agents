@@ -17,7 +17,7 @@ Learn what you can from the project first. Then write these down, and show them 
 First look in `docs/ab-tests/` for a saved result about the same question. If there is one, show it, and ask if it still holds.
 
 - **The question** that the versions answer, in one sentence, and its kind: UI, logic or both. If only one sensible design exists, say so and stop.
-- **The task and constraints.** Every version gets the same ones: the user's goal, the data, the stack, and what must not change.
+- **The task and constraints.** Every version gets the same ones: the user's goal, the data, the stack, and what must not change. If there is a craft brief (`../craft-research/SKILL.md`), its rules for this question are constraints.
 - **The criteria:** 3 to 6, each with a way to check it, such as "a new user adds a note in 2 clicks". Fix them now. If one must change later, tell the user, and score all versions again.
 
 ## 2. Find references

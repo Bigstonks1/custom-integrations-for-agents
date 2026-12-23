@@ -115,7 +115,7 @@ function fileRule({ input, root, run, bind, improveDirs }, path) {
     if (inside(notes, path)) {
       const file = slashes(relative(notes, path))
       if (['run.json', 'report.md'].includes(file) || file.startsWith('agents/')) return deny(`Only factory.mjs writes ${file}. Use its commands.${report}`)
-      if (!sub || file.startsWith('evidence/') || (file.startsWith('ab-test/') && !run.stages.abTest)) return null
+      if (!sub || file.startsWith('evidence/') || (file.startsWith('ab-test/') && !run.stages.abTest) || (file.startsWith('craft/') && !run.stages.research)) return null
       return deny(`A subagent does not write the notes of the run.${report}`)
     }
     if (!sub && inside(at('tmp'), path)) return null

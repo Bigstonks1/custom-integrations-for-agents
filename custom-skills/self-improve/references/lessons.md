@@ -13,7 +13,7 @@ Read the full transcript, also the parts before a summary. Look for:
 - A skill that fits the task did not start.
 - A check did not run, or ran on the wrong thing, and a mistake got through.
 
-In a factory run, also read the cause notes: `.factory/runs/<run>/evidence/cause-*.md`. The same cause in two tickets is a strong signal.
+In a factory run, also read the cause notes: `.factory/runs/<run>/evidence/cause-*.md`. The same cause in two tickets is a strong signal. If there are craft briefs (`.factory/runs/<run>/craft/*.md`), look which rules stopped a mistake. A brief that helped in two runs can become a skill, or a part of the skill that covers the craft.
 
 For a mistake that got through, ask two questions: what made it, and which check did not stop it. The second one often gives the better lesson.
 

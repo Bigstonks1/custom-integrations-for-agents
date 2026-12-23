@@ -48,12 +48,25 @@ If no test can catch the bug, the note says why. The report then names the ticke
 
 The script proves that the test sees the change. It cannot prove that the stated cause is the true one. The checker does that. It can also miss a guard that is written in an unusual way.
 
+## What the craft check finds
+
+This check runs if craft research is on, and the user confirmed at least one craft.
+
+| Step | What must be true |
+|---|---|
+| `F stage research` | Each confirmed craft has a brief. Each rule has a source, and a check that is not an opinion. Each link opens a page that exists. |
+| `F plan` | Each ticket names rules that exist, or says why it needs none. |
+| `F merge` | A different agent gave a result for each rule of the ticket. |
+
+After the research stage, a subagent cannot change a brief. The script cannot see if a source says what the rule says. It also cannot see if the checker looked. Open a sample yourself.
+
 ## What the writing rules find
 
 `writing.mjs` checks the text that a person reads. It uses `check.mjs` of `ste-writing` and of `comment-rules`.
 
 | Step | Text |
 |---|---|
+| `F stage research` | The craft briefs |
 | `F plan` | `spec.md` and the new tickets |
 | `F built` | Each commit message, each added comment, and each added line of Markdown |
 | `F report` | `summary.md` and `map.md` |

@@ -12,6 +12,7 @@ Write in STE. Use the terms of `GLOSSARY.md`, if there is one. A subagent does n
 **Why:** <the part of spec.md that it serves>
 **Build:** <the behaviour, from the user's side, through all the layers>
 **Not in this ticket:** <what a builder could add by mistake>
+**Craft rules:** <with craft briefs: the ids, such as line-charts-1, line-charts-4. Or: none: <reason>>
 
 ## Acceptance criteria
 - [ ] Given <start>, when <one action>, then <result that a person can see or measure>.
@@ -20,11 +21,24 @@ Write in STE. Use the terms of `GLOSSARY.md`, if there is one. A subagent does n
 
 Do not name files or lines. They change while other tickets land. Exception: a type or a state model that an ab-test picked.
 
+## Researcher brief
+
+```
+Research one craft, and write one brief: <path of craft/<name>.md>. Change no other file.
+The craft: <name and the decision that it serves>. The task: <spec.md>.
+Follow <skills folder>/craft-research/SKILL.md, steps 2 to 4. The mode is <gaps or all>. Do not ask its questions: nobody can answer.
+Check it: node <skills folder>/craft-research/check.mjs <brief> --links, and node <skills folder>/ste-writing/check.mjs <brief>. Correct what they find.
+
+Return: the rules in one line each / the pages that you opened / what you could not settle.
+```
+
 ## Builder brief
 
 ```
 Build one ticket. Work only in this worktree: <path>. Branch: <branch>.
 Read first: <spec.md> (use the interfaces under "Shared modules", and do not change them), GLOSSARY.md if there is one, <ticket file>, CLAUDE.md of the project.
+<Craft rules in the ticket:> Read these rules in <craft folder>: <ids>. The result must meet each one, and a different agent checks it.
+   If a rule goes against the ticket or spec.md, the ticket wins. Say so when you return.
 Prepare: <command>. Checks that must pass: <commands>.
 Follow the rules in <skills folder>/design-pattern-tan-pocock/SKILL.md, steps 2 to 6. Do not ask its questions: nobody can answer.
 <Second or third try: the last try failed because <reason>. Read the work in the worktree first. Keep what is good.>
@@ -62,6 +76,8 @@ Would the test fail if the behaviour was wrong? A criterion with no proof fails.
    Does the new test fail on the old code because of this cause, and not because of a missing file or name?
    Start the same cause in a different way. If it still fails, the fix is at the symptom.
    Is each of these signs for a state that can correctly exist: <signs from F built>? A cause that you cannot confirm is a fail.
+<craft, if the ticket names rules:> For each of these ids, do its "Check" from <craft folder> on the running result: <ids>.
+   Open the page, play the sound or read the text. Do not decide from the code alone. Give each id a pass or a fail, and what you saw.
 <review, if it is on:> Look for bugs, missing error cases, security problems, code outside the ticket,
 tests that now accept more than before,
 and breaks of the rules in <skills folder>/design-pattern-tan-pocock/SKILL.md that apply to these files.
@@ -69,7 +85,7 @@ and breaks of the rules in <skills folder>/design-pattern-tan-pocock/SKILL.md th
 Fail the ticket only for something that you can show: a failed run, a wrong result, a line with its effect.
 Taste is a note, not a failure.
 
-Return: accept pass or fail, with one line for each criterion / cause pass or fail, with what you ran / review pass or fail / for each problem: file, what happens, how to see it / notes.
+Return: accept pass or fail, with one line for each criterion / cause pass or fail, with what you ran / craft pass or fail, with one line for each id / review pass or fail / for each problem: file, what happens, how to see it / notes.
 ```
 
 ## Final review brief

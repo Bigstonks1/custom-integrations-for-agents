@@ -7,6 +7,8 @@
 //                                             the hook that checks each tool call during a run
 //   start <run> --idea <text> --base <branch> --confirm <code>
 //   status                                    the run, its tickets and the next step
+//   topics <name> ... | none --answer <the user's words>
+//                                             the crafts to research, as the user confirmed them
 //   plan <tickets.json>                       add tickets: [{ "id", "title", "kind": "feature"|"fix", "blockedBy": [] }]
 //   approve plan|design|scenarios|finish|incomplete --answer <the user's words>
 //   allow <ticket> <file or glob> --answer <the user's words>
@@ -17,7 +19,7 @@
 //   take <ticket> --builder <name>            make the worktree and branch for one try
 //   built <ticket>                            the builder committed: lock that commit for the checks
 //   test <ticket>                             run the project checks on it
-//   check <ticket> --by <name> --kind accept,cause,review (--pass | --fail <reason>) --evidence <text>
+//   check <ticket> --by <name> --kind accept,cause,craft,review (--pass | --fail <reason>) --evidence <text>
 //   fail <ticket> --reason <text>             the builder could not finish: counts as a try
 //   release <ticket> --reason <text>          the builder stopped for an outside cause: not a try
 //   merge <ticket>                            merge into the run branch, and run the checks again
@@ -32,15 +34,19 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { drawPlan } from './plan-map.mjs'
+import { readBrief } from '../craft-research/check.mjs'
 import { hidingSigns, noteProblems, readNote } from '../root-cause/check.mjs'
 import { addedLines } from '../comment-rules/check.mjs'
 import { DEPENDENCY_CHOICES, diffProblems, globMatch, GUARD, isRunNote, MATCHER, sessionsDir, TEST_FILE } from './guard.mjs'
 import { changeProblems, prProblems, prTemplate, readLivePr, samePr, textProblems, WRITING } from './writing.mjs'
 
-const SWITCHES = { grilling: 'Grilling', abTest: 'A/B test of design questions', review: 'Code review', verify: 'Verify and QA', selfImprove: 'Self-improve' }
+const SWITCHES = { grilling: 'Grilling', research: 'Craft research', abTest: 'A/B test of design questions', review: 'Code review', verify: 'Verify and QA', selfImprove: 'Self-improve' }
 const GRILLING_MODES = ['off', 'plain', 'docs']
+const RESEARCH_MODES = ['off', 'gaps', 'all']
+const MAX_TOPICS = 3
 const DIAGRAMS = ['text', 'mermaid', 'excalidraw', 'drawio', 'off']
 const IMPROVE_MODES = ['off', 'propose', 'ask', 'edit']
 const APPROVALS = ['plan', 'design', 'finish']
@@ -51,7 +57,7 @@ const NAME = /^[a-z0-9][a-z0-9-]{0,40}$/
 class Refusal extends Error {}
 const refuse = (message) => { throw new Refusal(message) }
 const now = () => new Date().toISOString()
-const isOn = (settings, name) => ![false, 'off'].includes(settings.stages[name])
+const isOn = (settings, name) => ![undefined, false, 'off'].includes(settings.stages[name])
 const maxTries = (run) => run.settings.limits.triesPerTicket
 
 // ---------- rules without files or git ----------
@@ -73,14 +79,14 @@ function settingsProblems(s) {
   for (const key of ['protectedFiles', 'blockedCommands']) if (!Array.isArray(guard[key]) || guard[key].some((x) => typeof x !== 'string' || !x.trim())) problems.push(`"guard.${key}" must be a list of texts. Use [] for none.`)
   for (const key of ['newDependencies', 'workarounds']) if (!DEPENDENCY_CHOICES.includes(guard[key])) problems.push(`"guard.${key}" must be one of: ${DEPENDENCY_CHOICES.join(', ')}.`)
   if (stages.abTest && Array.isArray(s.approvals) && !s.approvals.includes('design')) problems.push('ab-test is on, so "approvals" must have "design": the user always picks the design.')
-  for (const [name, value, choices] of [['stages.grilling', stages.grilling, GRILLING_MODES], ['writing', s.writing, WRITING], ['diagrams', s.diagrams, DIAGRAMS]]) if (!choices.includes(value)) problems.push(`"${name}" must be one of: ${choices.join(', ')}.`)
+  for (const [name, value, choices] of [['stages.grilling', stages.grilling, GRILLING_MODES], ['stages.research', stages.research, RESEARCH_MODES], ['writing', s.writing, WRITING], ['diagrams', s.diagrams, DIAGRAMS]]) if (!choices.includes(value)) problems.push(`"${name}" must be one of: ${choices.join(', ')}.`)
   if (!IMPROVE_MODES.includes(stages.selfImprove)) problems.push(`"stages.selfImprove" must be one of: ${IMPROVE_MODES.join(', ')}.`)
   if (!Array.isArray(s.approvals) || s.approvals.some((a) => !APPROVALS.includes(a))) problems.push(`"approvals" must be a list from: ${APPROVALS.join(', ')}. Use [] for none.`)
   if (!ENDS.includes(s.end)) problems.push(`"end" must be one of: ${ENDS.join(', ')}.`)
   if (!Array.isArray(s.checks) || !s.checks.length || s.checks.some((c) => typeof c !== 'string' || !c.trim())) problems.push('"checks" must list at least one command, for example ["npm test"]. Build with tests always runs.')
   if (s.prepare !== undefined && typeof s.prepare !== 'string') problems.push('"prepare" must be one command as text, for example "npm ci".')
   const counts = s.subagents ?? {}
-  const needed = ['build', 'check', ...(stages.abTest ? ['prototype'] : []), ...(stages.verify ? ['verify'] : [])]
+  const needed = ['build', 'check', ...(['gaps', 'all'].includes(stages.research) ? ['research'] : []), ...(stages.abTest ? ['prototype'] : []), ...(stages.verify ? ['verify'] : [])]
   for (const key of needed) if (!Number.isInteger(counts[key]) || counts[key] < 0 || counts[key] > 10) problems.push(`"subagents.${key}" must be a whole number from 0 to 10. 0 means that the main session does it.`)
   if (counts.build === 0 && counts.check === 0) problems.push('"subagents.build" and "subagents.check" cannot both be 0: the builder would be the only checker. Set one of them to 1 or more.')
   return problems
@@ -129,7 +135,7 @@ function stuckTickets(tickets) {
 
 // A bug, and each new try after a failure, needs a proven cause before its fix counts.
 const needsCause = (t) => t.kind === 'fix' || t.failures.length > 0
-const missingChecks = (run, t) => ['tests', 'accept', ...(needsCause(t) ? ['cause'] : []), ...(run.settings.stages.review ? ['review'] : [])].filter((k) => !t.checks[k])
+const missingChecks = (run, t) => ['tests', 'accept', ...(needsCause(t) ? ['cause'] : []), ...(t.craft?.length ? ['craft'] : []), ...(run.settings.stages.review ? ['review'] : [])].filter((k) => !t.checks[k])
 const needsPlanApproval = (run, t) => run.settings.approvals.includes('plan') && !(run.approvals.plan?.tickets ?? []).includes(t.id)
 
 function countTry(run, t, kind, by, reason) {
@@ -151,6 +157,7 @@ function nextStep(run) {
   const { settings, tickets, stages } = run
   const list = (ts) => ts.map((t) => t.id).join(', ')
   if (isOn(settings, 'grilling') && !stages.grilling) return `Grill the user${settings.stages.grilling === 'docs' ? ', write the terms and ADRs in the run worktree and commit them' : ''}. Write spec.md, then: stage grilling --result pass --evidence <path>`
+  if (isOn(settings, 'research') && !stages.research) return !run.topics ? "Name the crafts that the result depends on, and ask the user. Then: topics <name> ... --answer <words>, or: topics none --answer <words>" : run.topics.length ? `Write ${run.topics.map((n) => `craft/${n}.md`).join(', ')} as ../craft-research/SKILL.md says, then: stage research --result pass --evidence <text>` : 'stage research --result skipped --evidence <reason>'
   if (settings.stages.abTest && !stages.abTest) return 'Test the open design questions with ab-test, or skip it if there are none, then: stage abTest --result pass|skipped --evidence <pick or reason>'
   if (!tickets.length) return `Write ${settings.stages.verify ? 'hidden/scenarios.md and ' : ''}the ticket files, then: plan <tickets.json>`
   const open = tickets.filter((t) => ['todo', 'building', 'built'].includes(t.state))
@@ -385,6 +392,32 @@ function testsCatchBug(run, t, logFile) {
   } finally { remove() }
 }
 
+// ---------- crafts ----------
+
+const CRAFT_CHECK = fileURLToPath(new URL('../craft-research/check.mjs', import.meta.url))
+const briefFile = (run, topic) => runDir(run, 'craft', `${topic}.md`)
+
+function requireBriefs(run) {
+  const files = run.topics.map((n) => briefFile(run, n))
+  const missing = files.filter((f) => !existsSync(f))
+  if (missing.length) refuse(`Write ${missing.join(', ')} first, as craft-research/references/brief.md says.`)
+  const r = spawnSync(process.execPath, [CRAFT_CHECK, ...files, '--links'], { encoding: 'utf8', windowsHide: true })
+  if (r.status !== 0) refuse(`A craft brief is not correct:\n${(r.stdout || r.stderr).trim()}\nThe agent that wrote it corrects it.`)
+}
+
+// "**Craft rules:** charts-1, charts-3", or "**Craft rules:** none: <reason>".
+function craftLine(run, name, text) {
+  const line = text.match(/^\*\*Craft rules:\*\*[ \t]*(.*)$/m)?.[1].trim()
+  const known = run.craft.map((r) => r.id)
+  if (!line) return { ids: [], problem: `${name} has no line "**Craft rules:**". Name the rules that this ticket must meet, or write "none:" and the reason. Rules: ${known.join(', ')}` }
+  if (/^none:\s*\S/i.test(line)) return { ids: [] }
+  const ids = [...new Set(line.split(/[\s,]+/).map((x) => x.replace(/[`.]/g, '')).filter(Boolean))]
+  const wrong = ids.filter((id) => !known.includes(id))
+  return { ids, problem: wrong.length ? `${name} names craft rules that do not exist: ${wrong.join(', ')}. Rules: ${known.join(', ')}` : null }
+}
+
+const unusedRules = (run) => run.craft.filter((r) => !run.tickets.some((t) => t.craft?.includes(r.id)))
+
 // ---------- guard ----------
 
 // The same rules as the hook, on what the ticket really changed.
@@ -517,6 +550,10 @@ function reportText(run) {
     ...tickets.map((t) => row(`${t.id}: ${t.title}`, t.state, t.tries, pass(t, 'tests'), pass(t, 'accept'), pass(t, 'review'))), '',
     ...(left.length ? ['## Not done', '', ...left.map((t) => `- **${t.id}**: ${t.reason ?? `waits for ${t.blockedBy.join(', ')}`}`), ''] : []),
     ...(tickets.some((t) => t.cause) ? ['## Causes', '', ...tickets.filter((t) => t.cause).map((t) => `- **${t.id}**: ${t.cause.text.replace(/\s*\n\s*/g, ' ')}${t.cause.workaround ? ` **WORKAROUND, the cause stays:** ${t.cause.workaround.replace(/\s*\n\s*/g, ' ')}` : ''}${t.cause.noTest ? ` **No test catches it:** ${t.cause.noTest}` : ''}`), ''] : []),
+    ...(run.craft?.length ? ['## Craft rules', '', ...run.craft.map((r) => {
+      const users = tickets.filter((t) => t.craft?.includes(r.id)).map((t) => `${t.id}: ${t.checks.craft ? `pass (${t.checks.craft.by})` : 'not checked'}`)
+      return `- **${r.id}**: ${r.rule} ${users.length ? users.join(', ') : '**No ticket used it.**'}`
+    }), ''] : []),
     ...(failures.length ? ['## Failed tries', '', ...failures, ''] : []),
     '## Stages', '', ...(Object.keys(stages).length ? Object.entries(stages).map(([k, s]) => `- ${SWITCHES[k]}: **${s.result}**${s.method === 'hand' ? ', **by hand**: there was no `verify-<app>` skill, so this proof is weaker' : ''}. ${s.evidence}`) : ['- None recorded.']), '',
     '## Guard', '',
@@ -600,11 +637,11 @@ const commands = {
     const base = requireText(o.base, '--base <branch>')
     const commit = git(root.path, 'rev-parse', '--verify', '--quiet', `${base}^{commit}`)
     if (!commit.ok) refuse(`"${base}" is not a commit. Name a branch that exists. A new repository needs one commit first.`)
-    const run = { id, idea: requireText(o.idea, '--idea'), branch: `factory/${id}`, base, baseCommit: commit.out, started: now(), finished: null, settings, approvals: {}, stages: {}, tickets: [], exceptions: [], writingNotes: [], checkout: checkoutState(), checkoutChanges: [], gate: null, scenarios: null, log: [] }
+    const run = { id, idea: requireText(o.idea, '--idea'), branch: `factory/${id}`, base, baseCommit: commit.out, started: now(), finished: null, settings, approvals: {}, stages: {}, tickets: [], exceptions: [], writingNotes: [], checkout: checkoutState(), checkoutChanges: [], topics: null, craft: [], gate: null, scenarios: null, log: [] }
     if (git(root.path, 'rev-parse', '--verify', '--quiet', `refs/heads/${run.branch}`).ok) refuse(`Branch ${run.branch} exists. Use a different run name.`)
     ignoreRuns()
     const tree = addTree(run, 'run', run.branch, commit.out)
-    for (const folder of ['tickets', 'evidence', 'hidden']) mkdirSync(runDir(run, folder), { recursive: true })
+    for (const folder of ['tickets', 'evidence', 'hidden', 'craft']) mkdirSync(runDir(run, folder), { recursive: true })
     writeJson(runDir(run, 'run.json'), run)
     const dirty = git(root.path, 'status', '--porcelain', '--untracked-files=no').out
     return `Run ${id} started.\nRun branch: ${run.branch}\nRun worktree: ${tree}\nNotes, spec and tickets: ${runDir(run)}${dirty ? '\nWARNING: your checkout has changes that are not committed. The run does not see them. Tell the user.' : ''}\nNext: ${nextStep(run)}`
@@ -618,25 +655,47 @@ const commands = {
     return [`Run ${run.id}: ${run.idea}`, label(run.settings), `Files: ${runDir(run)}`, `Run worktree: ${tree}`, 'Tickets:', ...(lines.length ? lines : ['  none']), `Stages: ${stages || 'none'}`, `Next: ${nextStep(run)}`].join('\n')
   },
 
+  topics(names, o) {
+    const answer = requireText(o.answer, "--answer <the user's words>")
+    const topics = names.length === 1 && names[0] === 'none' ? [] : [...new Set(names)]
+    if (!names.length || topics.length > MAX_TOPICS || topics.some((n) => !NAME.test(n) || n === 'none')) refuse(`Name 1 to ${MAX_TOPICS} crafts with small letters, digits and "-", for example: topics line-charts error-text --answer <words>. Or: topics none --answer <words>`)
+    return change((run) => {
+      if (!isOn(run.settings, 'research')) refuse('Craft research is off in this run.')
+      if (run.tickets.length) refuse('The plan exists already, and its tickets use the rules of the first crafts.')
+      Object.assign(run, { topics, craft: [] })
+      delete run.stages.research
+      run.approvals.crafts = { answer: `${topics.join(', ') || 'none'}: ${answer}`, at: now() }
+      return `Recorded. Next: ${nextStep(run)}`
+    })
+  },
+
   plan([file]) {
     const added = readJson(file ?? refuse('Name the file: plan <tickets.json>'))
     return change((run) => {
-      for (const n of ['grilling', 'abTest']) if (isOn(run.settings, n) && !run.stages[n]) refuse(`${SWITCHES[n]} is on, but has no result. The plan needs it. Do it, then run: stage ${n} --result pass|skipped --evidence <text>`)
+      for (const n of ['grilling', 'research', 'abTest']) if (isOn(run.settings, n) && !run.stages[n]) refuse(`${SWITCHES[n]} is on, but has no result. The plan needs it. Do it, then run: stage ${n} --result pass|skipped --evidence <text>`)
       const problems = planProblems(run.tickets, added)
       const most = run.settings.limits.maxTickets
+      const craft = new Map()
       if (run.tickets.length + (added?.length ?? 0) > most) problems.push(`The limit is ${most} tickets, and this makes ${run.tickets.length + added.length}. Ask the user which part to do first, or for a higher limit.`)
       if (run.settings.stages.verify && !scenariosHash(run)) problems.push(`Write ${runDir(run, 'hidden', 'scenarios.md')} first, from spec.md. The scenarios must exist before the code.`)
       for (const t of problems.length ? [] : added) {
         const path = runDir(run, 'tickets', `${t.id}.md`)
         if (!existsSync(path)) problems.push(`Write ${path} first.`)
         else if (!/^\s*- \[ \] \S/m.test(readFileSync(path, 'utf8'))) problems.push(`${path} has no acceptance criterion. Add lines that start with "- [ ] ".`)
+        else if (run.craft?.length) {
+          const { ids, problem } = craftLine(run, path, readFileSync(path, 'utf8'))
+          if (problem) problems.push(problem)
+          craft.set(t.id, ids)
+        }
       }
       if (problems.length) refuse(`The plan is not saved:\n- ${problems.join('\n- ')}`)
       const warning = checkWriting(run, runTextProblems(run, 'spec.md', ...added.map((t) => `tickets/${t.id}.md`)), 'Correct these files, then run plan again.')
-      for (const t of added) run.tickets.push({ id: t.id, title: t.title.trim(), kind: t.kind, blockedBy: t.blockedBy, state: 'todo', tries: 0, builder: null, commit: null, checks: {}, failures: [], allowed: [], cause: null })
+      for (const t of added) run.tickets.push({ id: t.id, title: t.title.trim(), kind: t.kind, blockedBy: t.blockedBy, state: 'todo', tries: 0, builder: null, commit: null, checks: {}, failures: [], allowed: [], cause: null, craft: craft.get(t.id) ?? [] })
       run.scenarios ??= scenariosHash(run)
       const map = run.settings.diagrams === 'off' ? '' : `\n\nMap for the user:\n${drawPlan(run.tickets, run.settings.diagrams)}\n`
-      return `${added.length} tickets added.${map}${warning}\nNext: ${nextStep(run)}`
+      const unused = unusedRules(run)
+      const left = unused.length ? `\nNo ticket uses these craft rules. Add each one to a ticket, or tell the user why not:\n- ${unused.map((r) => `${r.id}: ${r.rule}`).join('\n- ')}` : ''
+      return `${added.length} tickets added.${map}${warning}${left}\nNext: ${nextStep(run)}`
     })
   },
 
@@ -681,7 +740,8 @@ const commands = {
       Object.assign(t, { state: 'building', builder })
       const last = t.failures.at(-1)
       return [`${id}: try ${t.tries + 1} of ${maxTries(run)}, builder ${builder}.`, `Worktree: ${tree}`, `Branch: ${branchOf(run, t)}`, `Ticket: ${runDir(run, 'tickets', `${id}.md`)}`,
-        ...(run.settings.prepare ? [`Prepare: ${run.settings.prepare}`] : []), `Checks: ${run.settings.checks.join(' ; ')}`, ...(last ? [`Last failure (${last.kind}): ${last.reason}`] : []), ...(needsCause(t) ? [`Cause note, before the fix: ${causeFile(run, t)}`] : [])].join('\n')
+        ...(run.settings.prepare ? [`Prepare: ${run.settings.prepare}`] : []), `Checks: ${run.settings.checks.join(' ; ')}`, ...(last ? [`Last failure (${last.kind}): ${last.reason}`] : []), ...(needsCause(t) ? [`Cause note, before the fix: ${causeFile(run, t)}`] : []),
+        ...(t.craft?.length ? [`Craft rules, in ${runDir(run, 'craft')}:`, ...run.craft.filter((r) => t.craft.includes(r.id)).map((r) => `  ${r.id}: ${r.rule}`)] : [])].join('\n')
     })
   },
 
@@ -723,7 +783,7 @@ const commands = {
   check([id], o) {
     const by = requireText(o.by, '--by <name of the checker>')
     const kinds = (o.kind ?? 'accept').split(',').map((k) => k.trim())
-    if (kinds.some((k) => !['accept', 'cause', 'review'].includes(k))) refuse('Use --kind with accept, cause and review, for example --kind accept,review. The command "test" records the tests.')
+    if (kinds.some((k) => !['accept', 'cause', 'craft', 'review'].includes(k))) refuse('Use --kind with accept, cause, craft and review, for example --kind accept,review. The command "test" records the tests.')
     if (Boolean(o.pass) === (o.fail !== undefined)) refuse('Use one of these: --pass, or --fail <reason>.')
     return change((run) => {
       const t = ticketOf(run, id)
@@ -732,6 +792,8 @@ const commands = {
       if (!t.checks.tests) refuse(`Run the project checks first: test ${id}`)
       if (o.fail !== undefined) return countTry(run, t, kinds.join(', '), by, requireText(o.fail, '--fail <reason>'))
       const evidence = requireText(o.evidence, '--evidence <what the checker saw>')
+      const silent = kinds.includes('craft') ? (t.craft ?? []).filter((r) => !new RegExp(`(^|[^\\w-])${r}(?![\\w-])`).test(evidence)) : []
+      if (silent.length) refuse(`The evidence says nothing about ${silent.join(', ')}. For each craft rule, write its id and what the checker saw.`)
       for (const k of kinds) t.checks[k] = { by, evidence }
       return `${id}: ${kinds.join(' and ')} pass. Next: ${nextStep(run)}`
     })
@@ -824,12 +886,25 @@ const commands = {
     if (!SWITCHES[name]) refuse(`Use one of these stages: ${Object.keys(SWITCHES).join(', ')}`)
     if (!['pass', 'fail', 'skipped'].includes(o.result)) refuse('Add --result pass, fail or skipped.')
     const evidence = requireText(o.evidence, '--evidence')
+    // The link check can be slow, so it runs before the lock.
+    if (name === 'research' && o.result === 'pass') {
+      const run = currentRun()
+      if (!run.topics?.length) refuse('No craft is recorded for this run. Run first: topics <name> ... --answer <words>. If none needs research, record --result skipped.')
+      requireBriefs(run)
+    }
     return change((run) => {
       if (!isOn(run.settings, name)) refuse(`${SWITCHES[name]} is off in this run. The report says so. Do not record a result.`)
       if (name === 'verify' && o.result !== 'skipped' && !['skill', 'hand'].includes(o.method)) refuse('Add --method skill if you used the verify-<app> skill, or --method hand if there is none.')
       if (name === 'verify' && o.result === 'pass' && (!run.scenarios || run.scenarios !== scenariosHash(run))) refuse('hidden/scenarios.md is missing, or it changed after the plan. Do not change a scenario to make it pass. Put it back, or show the user the change and run: approve scenarios --answer <words>')
       if (name === 'abTest' && o.result === 'pass' && !run.approvals.design) refuse('The user always picks the design. Show the scores, then run: approve design --answer <words>')
-      const warning = name === 'grilling' && o.result === 'pass' ? requireSpec(run) : ''
+      let warning = name === 'grilling' && o.result === 'pass' ? requireSpec(run) : ''
+      if (name === 'research') {
+        if (run.tickets.length) refuse('The plan exists already, and its tickets use the rules of the first briefs.')
+        if (!run.topics) refuse('Ask the user about the crafts first. Then run: topics <name> ... --answer <words>, or: topics none --answer <words>')
+        if (o.result === 'skipped' && run.topics.length) refuse(`The user confirmed these crafts: ${run.topics.join(', ')}. Research them, or record fail with the reason.`)
+        run.craft = o.result === 'pass' ? run.topics.flatMap((n) => readBrief(readFileSync(briefFile(run, n), 'utf8')).rules.map(({ id, rule }) => ({ id, rule }))) : []
+        if (o.result === 'pass') warning = checkWriting(run, runTextProblems(run, ...run.topics.map((n) => `craft/${n}.md`)), 'Correct the briefs, then run this again.')
+      }
       if (['review', 'verify'].includes(name) && !run.tickets.some((t) => t.state === 'done') && o.result === 'pass') refuse('No ticket is done, so this stage has nothing to look at.')
       run.stages[name] = { result: o.result, evidence, ...(o.method ? { method: o.method } : {}), at: now(), commit: must(root.path, 'rev-parse', run.branch) }
       return `Recorded.${warning} Next: ${nextStep(run)}`

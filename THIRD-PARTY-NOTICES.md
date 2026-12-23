@@ -8,7 +8,7 @@ The `extract-taste` and `ui-skills-root` folders keep their own `LICENSE` files 
 
 Source: github.com/mattpocock/skills
 
-Used in: ab-test, design-pattern-tan-pocock, domain-modeling, feature-map, grill-me, grill-with-docs, grilling, improve-codebase-architecture, module-design, qa, root-cause, self-improve, software-factory, test-rules, venue-research, wait-what.
+Used in: ab-test, craft-research, design-pattern-tan-pocock, domain-modeling, feature-map, grill-me, grill-with-docs, grilling, improve-codebase-architecture, module-design, qa, root-cause, self-improve, software-factory, test-rules, venue-research, wait-what.
 
 ```
 MIT License
@@ -38,7 +38,7 @@ SOFTWARE.
 
 Source: github.com/cursor/plugins (`pstack/` and `harness/pstack/claude-code/`)
 
-Used in: ab-test, comment-rules, create-verification-skill, design-pattern-tan-pocock, diagramming, feature-map, grilling, in-your-own-words, maintain-feature-map, maintain-verification-skill, module-design, pinpoint, qa, root-cause, self-improve, software-factory, test-rules, ts-types.
+Used in: ab-test, comment-rules, craft-research, create-verification-skill, design-pattern-tan-pocock, diagramming, feature-map, grilling, in-your-own-words, maintain-feature-map, maintain-verification-skill, module-design, pinpoint, qa, root-cause, self-improve, software-factory, test-rules, ts-types.
 
 ```
 MIT License

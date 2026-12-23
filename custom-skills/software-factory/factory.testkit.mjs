@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 export const SCRIPT = fileURLToPath(new URL('./factory.mjs', import.meta.url))
 export const ALONE = {
-  stages: { grilling: 'off', abTest: false, review: false, verify: false, selfImprove: 'off' },
+  stages: { grilling: 'off', research: 'off', abTest: false, review: false, verify: false, selfImprove: 'off' },
   approvals: [], end: 'branch', subagents: { build: 2, check: 1 }, limits: { triesPerTicket: 3, maxTickets: 12 },
   guard: { hook: false, protectedFiles: ['.github/**', 'eslint.config.*'], blockedCommands: ['npm publish'], newDependencies: 'ask', workarounds: 'ask' },
   writing: 'off', diagrams: 'off', checks: ['node check.mjs'],
