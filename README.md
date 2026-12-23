@@ -63,6 +63,7 @@ Find good examples, and compare versions.
 | [craft-research](custom-skills/craft-research/SKILL.md) | Finds what good work looks like in a craft (charts, interfaces, text, music) before the build. Writes a brief of rules with a source and a check, and a way to look at the result. Scripts: Node 18+ |
 | [venue-research](custom-skills/venue-research/SKILL.md) | Finds papers from peer-reviewed venues first |
 | [extract-taste](custom-skills/extract-taste/SKILL.md) | Turns a site, image, video or app into a canvas of its style in real code. Looks on Awwwards if you name no source. Script: Node 18+ and Chromium |
+| [refine-taste](custom-skills/refine-taste/SKILL.md) | Brings an `extract-taste` canvas closer to its source, one version at a time. You can comment on the canvas in the browser. Uses a server on your machine only. Script: Node 18+ |
 | [ab-test](custom-skills/ab-test/SKILL.md) | Compares versions of a UI or a logic design: references, prototypes, your pick, then the real build |
 | [ui-skills-root](custom-skills/ui-skills-root/SKILL.md) | Picks a UI skill from the ui-skills.com registry |
 

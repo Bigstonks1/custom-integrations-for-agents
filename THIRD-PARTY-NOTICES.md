@@ -2,7 +2,7 @@
 
 Some skills in this repo are adapted from, or rewritten from, other projects. Each skill names its sources in its own "Sources" section. This file holds the licence of each project.
 
-The `extract-taste` and `ui-skills-root` folders keep their own `LICENSE` files (Julien Thibeaut, MIT). The `create-verification-skill`, `maintain-verification-skill` and `statechart` folders keep a copy of Lauren Tan's licence.
+The `extract-taste`, `refine-taste` and `ui-skills-root` folders keep their own `LICENSE` files (Julien Thibeaut, MIT). The `create-verification-skill`, `maintain-verification-skill` and `statechart` folders keep a copy of Lauren Tan's licence.
 
 ## Matt Pocock: skills
 
