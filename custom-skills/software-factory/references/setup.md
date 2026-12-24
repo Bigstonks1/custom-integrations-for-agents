@@ -14,6 +14,7 @@ Do not ask for these. Find them, and use them in the questions:
 - `node <self-improve folder>/improve.mjs setup`: is there a setup?
 - The permission mode. If Claude Code asks for each command, the run stops at each question. Tell the user this before the run, and let them choose the mode. Do not change it yourself.
 - Saved ab-test results in `docs/ab-tests/*.md` and `.factory/runs/*/ab-test/*.md`. A pick for a question of this idea is a decision: put it in the plan, and do not ask or test that question again.
+- The risky states of the idea: money, syncing, retries, a queue, a lock, or two people or programs that write the same data. With one of them, run `F model tools`. It says if this machine can check a model, and what the first check downloads.
 - Earlier picks of the user in `.factory/taste.md`. They say what the user likes.
 - The crafts that decide if the result is good (charts, interface, text, music), the installed skills that cover them, and the briefs in `docs/craft/`.
 - The files that a ticket must not change without the user: CI, the config of the linter, types and tests, deploy files, secrets. These go in `guard.protectedFiles`.
@@ -41,6 +42,7 @@ Each screen is one `AskUserQuestion` call. If a screen has more than four questi
 | Grilling: do I ask you about the open decisions first? | `grilling` | Name the open decisions. **Grilling** (`plain`): questions only / **Grilling with docs** (`docs`): I also write the terms to `GLOSSARY.md` and the hard decisions to ADRs / **No** (`off`): I choose, and list the assumptions. Recommend `docs` for a project that will grow, or that has a glossary. |
 | Craft research: do I learn what good work looks like before I plan? | `research` | Name the crafts that you see in the idea, and the skill that covers each one. **Only the gaps** (`gaps`): I use the installed skills, and search the web for the rest / **Each craft** (`all`): I also search where a skill exists / **No** (`off`). Recommend `gaps` if the result needs a craft that no installed skill covers. If each craft has a skill, recommend `off`: builders load those skills alone. Say that rules prevent mistakes, and that ab-test is better if taste decides. |
 | ab-test: do I compare versions of the open designs? | `abTest` | Name the screens or the models. |
+| Formal check: do I prove the design on a small model before I build? Ask only if the facts show a risky state. | `model` | Name the risky state, and one thing that must never happen, such as "a user pays two times". **Yes** (`true`): a tool tries each order of events, and finds the ones that break a rule. Name the download, if `F model tools` named one. **No** (`false`): only tests look for it. Recommend "yes" if an error costs money or data. Say that it checks the design and not the code: tests connect the two. |
 | Review: does a second agent review the code of each ticket? | `review` | "No" keeps the tests and the acceptance check. |
 | Verify and QA: do I drive the real app and try to break it? | `verify` | Name the `verify-<app>` skill, or say that there is none. |
 
@@ -114,7 +116,7 @@ Write the settings to a temporary file, then run `F settings save <file>`:
 ```json
 {
   "mode": "mixed",
-  "stages": { "grilling": "docs", "research": "gaps", "abTest": true, "review": true, "verify": true, "selfImprove": "propose" },
+  "stages": { "grilling": "docs", "research": "gaps", "abTest": true, "model": false, "review": true, "verify": true, "selfImprove": "propose" },
   "approvals": ["plan", "design"], "end": "pull-request",
   "subagents": { "build": 2, "check": 1, "research": 2, "prototype": 3, "verify": 1 },
   "limits": { "triesPerTicket": 3, "maxTickets": 12, "maxAgents": 40 },
@@ -129,6 +131,8 @@ Write the settings to a temporary file, then run `F settings save <file>`:
   "checks": ["npm test", "npm run lint"], "prepare": "npm ci"
 }
 ```
+
+If you did not ask about the formal check, set `model` to `false`.
 
 `checks` and `prepare` are facts that you found, and the script runs them. Show them with the other settings, because the user must see each command that runs. Then ask one question: "Do I start with these settings?"
 

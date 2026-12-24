@@ -1,6 +1,6 @@
 ---
 name: software-factory
-description: End-to-end autonomous development in this Claude Code session, from an idea to a branch, a pull request or a merge. Asks how to run (grilling, craft research, ab-test, review, verify and QA, self-improve, end point, subagents, and if the run is autonomous, manual or mixed), then plans tickets, builds them with tests in git worktrees, checks them, and reports. Can be resumed. Start with /software-factory <idea> or /software-factory resume.
+description: End-to-end autonomous development in this Claude Code session, from an idea to a branch, a pull request or a merge. Asks how to run (grilling, craft research, ab-test, a formal check of the design, review, verify and QA, self-improve, end point, subagents, and if the run is autonomous, manual or mixed), then plans tickets, builds them with tests in git worktrees, checks them, and reports. Can be resumed. Start with /software-factory <idea> or /software-factory resume.
 disable-model-invocation: true
 argument-hint: "<idea or spec path> | resume | settings"
 ---
@@ -19,6 +19,7 @@ The script holds these rules, so you do not have to count or remember:
 - Code reaches the run branch only through `F merge`.
 - A fix needs a proven cause: a cause note, a test that fails on the old code, and a different agent that checks the cause. A workaround stops until the user allows it.
 - With craft research on, each ticket names the craft rules that it must meet, and a different agent checks each one.
+- With the formal check on, each ticket names the rules of the model that its code must keep. Each rule needs a test with its name, and a different agent checks it.
 - Each subagent needs a place. The settings limit the places of each kind, and the total for the run.
 - If a ticket has two builds, the user judges them, and no agent does. The user does not know which build is which.
 - The builder of a ticket cannot check it. A check is for one commit only.
@@ -75,7 +76,7 @@ The agents still build, test and check in each mode. The limits of the script ar
 Open a place before you start a subagent. Put its name in the description of the subagent:
 
 - A builder: `F take` opens it.
-- All others: `F agent check|research|prototype|verify|other <name>`. When it returns: `F agent done <name>`. `F check` does this for you. A final reviewer is `check`. An agent that searches the code or replays a lesson is `other`.
+- All others: `F agent check|research|prototype|verify|other <name>`. When it returns: `F agent done <name>`. `F check` does this for you. A final reviewer is `check`. An agent that searches the code, writes the model or replays a lesson is `other`.
 
 To continue a subagent that ran already, open its place again with the same name, and send it a message. It does not count as a new one. A new subagent always gets a new name. If the total is used up, ask the user, or finish with what is done.
 
@@ -108,7 +109,8 @@ F stage abTest --result pass --evidence "<question: pick and reason>"
 
 **If the user decides `design`,** ask as step 4 of `ab-test` says, and wait. For a question of taste, the user picks before they see your scores. Before you record `pass`, run `F approve design --answer "<words>"`. If you decide, pick the references and the version with the best scores. Say in the evidence what it does worse than the others.
 
-5. **Hidden scenarios, if verify is on:** write `.factory/runs/<run>/hidden/scenarios.md` from the spec, as [`references/briefs.md`](references/briefs.md) says. If the user decides `scenarios`, show them, and run `F approve scenarios --answer "<words>"`. A builder that knows the test can build for the test. So do not show them to a builder or a checker. Do not name their path.
+5. **Formal check of the design, if `model` is on:** follow [`references/model.md`](references/model.md). It proves the rules of the design on a small model, before code exists. A bug path means that `spec.md` is wrong. Correct it now.
+6. **Hidden scenarios, if verify is on:** write `.factory/runs/<run>/hidden/scenarios.md` from the spec, as [`references/briefs.md`](references/briefs.md) says. If the user decides `scenarios`, show them, and run `F approve scenarios --answer "<words>"`. A builder that knows the test can build for the test. So do not show them to a builder or a checker. Do not name their path.
 
 ## 4. Plan
 
@@ -128,6 +130,7 @@ Then split the spec into tickets. Write `.factory/runs/<run>/tickets/<id>.md` fo
 - `kind` is `fix` for a ticket that corrects wrong behaviour, and `feature` for all others. Each bug that a stage finds later is a `fix`.
 - With a map or `features/`, each ticket file has a line "**Could break:**". It has the IDs of the features that must still work, or "none:" and the reason. The checker tries each one. `F plan` says which rows of the map are old.
 - With craft briefs, each ticket file has a line "**Craft rules:**" with the ids that it must meet, or "none:" and the reason. `F plan` lists each rule that no ticket uses.
+- With a checked model, each ticket file has a line "**Model rules:**" with the names that its code must keep, or "none:" and the reason. `F plan` refuses a rule that no ticket keeps.
 - If `controlBuilds` is on, put `"control": true` on the tickets that the user wants to compare. Recommend 1 or 2 tickets where people see, hear or read the result. Each one costs a second build, and the ticket waits for the pick of the user.
 - In a new project, ticket 01 makes the app start and the checks pass.
 
@@ -153,6 +156,8 @@ Repeat until `F ready` names no ticket and nobody builds:
    `accept` (each acceptance criterion is true) always runs. `cause` (the cause is true, and the fix removes it) runs for each `fix`, and for each ticket that failed before. Give the checker the cause note, the log of the old code, and the list of signs from `F built`.
 
    `craft` runs for each ticket that names craft rules. Its evidence has one result for each id, from the running result and not from the code.
+
+   `model` runs for each ticket that names rules of the model. Its evidence has one result for each rule.
 
    `review` (the code is good) runs if review is on. Open the changed files yourself for a sample of the claims.
 
@@ -207,6 +212,7 @@ Do the stage again after it. Do at most 3 rounds. Then record `fail` with what i
 After the setup, stop only for:
 
 - A point that the user decides (see [Mode](#mode)), and the pick between two builds.
+- A design that still breaks a rule of the model after 3 corrections. Only the user can accept it.
 - A blocker that stops all the tickets that are left. One blocked ticket is parked.
 - A step that cannot be undone, and that the setup did not name: delete data, change production, send a message to a person, pay, publish a package, force-push, or make a secret public.
 

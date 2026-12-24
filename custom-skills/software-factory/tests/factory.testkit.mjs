@@ -19,7 +19,7 @@ const NOTE = '**Symptom:** The check fails.\n**Reproduce:** `node check.mjs`\n**
 export const LOOK = '**Files:** `../run.json`\n**Saw:** One line with no name.\n**Weakest:** The line has no name.\n**Changed:** It has a name now.\n'
 
 // A project whose check fails when a file named "bad" exists, or when both "left" and "right" exist.
-export function project(t, overrides = {}) {
+export function project(t, overrides = {}, scriptPath = SCRIPT) {
   const dir = mkdtempSync(join(tmpdir(), 'factory test '))
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }))
   const git = (cwd, ...args) => {
@@ -35,7 +35,7 @@ export function project(t, overrides = {}) {
   git(dir, 'commit', '-qm', 'base')
 
   const script = (...args) => {
-    const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd: dir, encoding: 'utf8' })
+    const r = spawnSync(process.execPath, [scriptPath, ...args], { cwd: dir, encoding: 'utf8' })
     return { ok: r.status === 0, text: r.stdout + r.stderr }
   }
   // A check needs a place for its checker. A refusal here is not the subject of the test.

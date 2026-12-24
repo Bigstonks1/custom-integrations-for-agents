@@ -14,6 +14,7 @@ Write in STE. Use the terms of `GLOSSARY.md`, if there is one. A subagent does n
 **Not in this ticket:** <what a builder could add by mistake>
 **Could break:** <with a feature map or features/: the IDs of features that must still work, such as checkout, refund. Or: none: <reason>>
 **Craft rules:** <with craft briefs: the ids, such as line-charts-1, line-charts-4. Or: none: <reason>>
+**Model rules:** <with a checked model: the names, such as OneCharge. Or: none: <reason>>
 
 ## Acceptance criteria
 - [ ] Given <start>, when <one action>, then <result that a person can see or measure>.
@@ -46,6 +47,9 @@ Read first: <spec.md> (use the interfaces under "Shared modules", and do not cha
    Check it: node <skills folder>/craft-research/check.mjs --look <note>.
    If a rule goes against the ticket or spec.md, the ticket wins. Say so when you return.
 <If F take printed a file with earlier picks:> Read <path>. It says what the user likes, in their own words. Follow it where it fits this ticket. The ticket wins.
+<If F take printed rules of the model:> Read them, and spec.tla in <model folder>. The code must keep each rule in each order of events.
+   For each rule, write a test that tries to break it: the same event two times, a lost answer, two events in the other order.
+   Put the name of the rule in the title of the test. If the code needs a step that spec.tla does not have, stop and say so.
 Prepare: <command>. Checks that must pass: <commands>.
 Follow the rules in <skills folder>/design-pattern-tan-pocock/SKILL.md, steps 2 to 6. Do not ask its questions: nobody can answer.
 <If F take printed "Must still work":> These features can break: <ids>. Read their rows or files in <path>, and run their tests before you return.
@@ -88,6 +92,9 @@ Would the test fail if the behaviour was wrong? A criterion with no proof fails.
 <craft, if the ticket names rules:> For each of these ids, do its "Check" from <craft folder> on the running result: <ids>.
    Open the page, make your own picture of the sound or read the text, as "How to look at it" says. Do not decide from the code alone. Give each id a pass or a fail, and what you saw.
    A result that breaks only a number marked "our limit" gets a pass and a note. Also say what is dull or weak in the result, although it passes: that is a note.
+<model, if the ticket names rules of the model:> Read <model folder>/rules.md and spec.tla. For each of these rules: <names>.
+   Compare the steps of the code with the actions in spec.tla. An action that the code has and the model does not have is a fail.
+   In a copy, remove the protection from the code. The test with the name of the rule must fail. Give each name a pass or a fail, and what you saw.
 <review, if it is on:> Look for bugs, missing error cases, security problems, code outside the ticket,
 tests that now accept more than before,
 and breaks of the rules in <skills folder>/design-pattern-tan-pocock/SKILL.md that apply to these files.
@@ -95,7 +102,7 @@ and breaks of the rules in <skills folder>/design-pattern-tan-pocock/SKILL.md th
 Fail the ticket only for something that you can show: a failed run, a wrong result, a line with its effect.
 Taste is a note, not a failure.
 
-Return: accept pass or fail, with one line for each criterion / cause pass or fail, with what you ran / craft pass or fail, with one line for each id / review pass or fail / for each problem: file, what happens, how to see it / notes.
+Return: accept pass or fail, with one line for each criterion / cause pass or fail, with what you ran / craft pass or fail, with one line for each id / model pass or fail, with one line for each rule / review pass or fail / for each problem: file, what happens, how to see it / notes.
 ```
 
 ## User pick

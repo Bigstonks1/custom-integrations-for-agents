@@ -2,7 +2,7 @@
 
 Other skills ask the user before they start subagents, write files or commit. In a run, the user answered in the setup. Give the answer from this table, and do not ask again. This is true only for the choices that the setup named. A step that cannot be undone still needs the user.
 
-A skill with `disable-model-invocation: true` cannot be started with the Skill tool. Read its file, and follow it. These are `grill-with-docs`, `improve-codebase-architecture`, `qa`, `self-improve`, `create-verification-skill`, `feature-map` and `maintain-feature-map`.
+A skill with `disable-model-invocation: true` cannot be started with the Skill tool. Read its file, and follow it. These are `grill-with-docs`, `improve-codebase-architecture`, `qa`, `self-improve`, `create-verification-skill`, `statechart`, `feature-map` and `maintain-feature-map`.
 
 | Skill | What it asks | Answer in a run |
 |---|---|---|
@@ -16,6 +16,7 @@ A skill with `disable-model-invocation: true` cannot be started with the Skill t
 | `ab-test` | Direction and pick | If the user decides `design`, ask and wait. If not, choose both, and write the reason. The user can see them in the report. |
 | `ab-test` | How many versions to build | One. It becomes tickets. Skip its steps 5 and 6. |
 | `ab-test` | Where the files go | The prototype worktree in `.factory/runs/<run>/ab-test/<slug>/`, and the saved result in `.factory/runs/<run>/ab-test/<slug>.md` |
+| `statechart` | A yes before it installs a tool | The setup named the downloads. For any other tool, ask the user. `F model check` starts its script, so do not start it by hand. |
 | `design-pattern-tan-pocock` | Create or use a `verify-<app>` skill | Use it if verify is on. The setup answered if one is created. |
 | `create-verification-skill` | A yes to its path | The setup gave it. Work in the run worktree, and commit it on the run branch. |
 | `qa` | Create a `verify-<app>` skill | The setup answered. If there is none, do not start `qa`: it stops. Test by hand, as step 6 of SKILL.md says. |

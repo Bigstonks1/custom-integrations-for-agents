@@ -9,6 +9,8 @@
 //   status                                    the run, its tickets and the next step
 //   topics <name> ... | none --answer <the user's words>
 //                                             the crafts to research. If the factory decides: --evidence <reason>
+//   model tools                               can this machine check a TLA+ model, and what does it download?
+//   model check --by <writer>                 check model/spec.tla with TLC, also without the protection for each rule
 //   plan <tickets.json>                       add tickets: [{ "id", "title", "kind": "feature"|"fix", "blockedBy": [] }]
 //   approve plan|design|scenarios|finish|incomplete --answer <the user's words>
 //   approve merge|retry <ticket> --answer <the user's words>
@@ -31,11 +33,12 @@
 //   take <ticket> --builder <name>            make the worktree and branch for one try
 //   built <ticket>                            the builder committed: lock that commit for the checks
 //   test <ticket>                             run the project checks on it
-//   check <ticket> --by <name> --kind accept,cause,craft,review (--pass | --fail <reason>) --evidence <text>
+//   check <ticket> --by <name> --kind accept,cause,craft,model,review (--pass | --fail <reason>) --evidence <text>
 //   fail <ticket> --reason <text>             the builder could not finish: counts as a try
 //   release <ticket> --reason <text>          the builder stopped for an outside cause: not a try
 //   merge <ticket>                            merge into the run branch, and run the checks again
 //   park <ticket> --reason <text>  |  unpark <ticket> --answer <the user's words>
+//   stage model --result pass --by <checker> --evidence <text>
 //   stage grilling|abTest|review|verify|selfImprove --result pass|fail|skipped --evidence <text> [--method skill|hand]
 //   report                                    write report.md from summary.md and the recorded facts
 //   gate                                      may the run be delivered?
@@ -48,6 +51,8 @@ import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSyn
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { checkerTools } from './checker.mjs'
+import { checkModel, modelHash } from './model.mjs'
 import { drawPlan } from './plan-map.mjs'
 import { lookProblems, readBrief, readLook } from '../../craft-research/check.mjs'
 import { hidingSigns, noteProblems, readNote } from '../../root-cause/check.mjs'
@@ -55,7 +60,7 @@ import { addedLines } from '../../comment-rules/check.mjs'
 import { DEPENDENCY_CHOICES, diffProblems, globMatch, GUARD, isRunNote, MATCHER, sessionsDir, TEST_FILE } from './guard.mjs'
 import { changeProblems, prProblems, prTemplate, readLivePr, samePr, textProblems, WRITING } from './writing.mjs'
 
-const SWITCHES = { grilling: 'Grilling', research: 'Craft research', abTest: 'A/B test of design questions', review: 'Code review', verify: 'Verify and QA', selfImprove: 'Self-improve' }
+const SWITCHES = { grilling: 'Grilling', research: 'Craft research', abTest: 'A/B test of design questions', model: 'Formal check of the design', review: 'Code review', verify: 'Verify and QA', selfImprove: 'Self-improve' }
 const GRILLING_MODES = ['off', 'plain', 'docs']
 const RESEARCH_MODES = ['off', 'gaps', 'all']
 const MAX_TOPICS = 3
@@ -94,6 +99,8 @@ function settingsProblems(s) {
   onlyKnown(guard, ['hook', 'protectedFiles', 'blockedCommands', 'newDependencies', 'workarounds'], 'guard.')
   for (const key of ['abTest', 'review', 'verify']) if (typeof stages[key] !== 'boolean') problems.push(`"stages.${key}" must be true or false.`)
   for (const [key, most] of [['triesPerTicket', 10], ['maxTickets', 100], ['maxAgents', MAX_AGENTS]]) if (!Number.isInteger(limits[key]) || limits[key] < 1 || limits[key] > most) problems.push(`"limits.${key}" must be a whole number from 1 to ${most}.`)
+  // Settings from before this stage existed do not have it, and then it is off.
+  if (stages.model !== undefined && typeof stages.model !== 'boolean') problems.push('"stages.model" must be true or false.')
   if (s.controlBuilds !== undefined && typeof s.controlBuilds !== 'boolean') problems.push('"controlBuilds" must be true or false.')
   if (s.controlBuilds && !['gaps', 'all'].includes(stages.research)) problems.push('"controlBuilds" compares a build with and without craft rules, so "stages.research" must be on.')
   if (typeof guard.hook !== 'boolean') problems.push('"guard.hook" must be true or false.')
@@ -166,7 +173,7 @@ function stuckTickets(tickets) {
 
 // A bug, and each new try after a failure, needs a proven cause before its fix counts.
 const needsCause = (t) => t.kind === 'fix' || t.failures.length > 0
-const missingChecks = (run, t) => ['tests', 'accept', ...(needsCause(t) ? ['cause'] : []), ...(t.craft?.length ? ['craft'] : []), ...(run.settings.stages.review ? ['review'] : []), ...(t.control ? ['compare'] : [])].filter((k) => (k === 'compare' ? !t.control.winner : !t.checks[k]))
+const missingChecks = (run, t) => ['tests', 'accept', ...(needsCause(t) ? ['cause'] : []), ...(t.craft?.length ? ['craft'] : []), ...(t.model?.length ? ['model'] : []), ...(run.settings.stages.review ? ['review'] : []), ...(t.control ? ['compare'] : [])].filter((k) => (k === 'compare' ? !t.control.winner : !t.checks[k]))
 // The user sees two exact commits. A new commit needs a new comparison.
 const waitsForPick = (t) => t.state === 'built' && Boolean(t.control?.shown) && t.control.shown.commit === t.commit && !t.control.winner
 const needsRetryApproval = (run, t) => t.state === 'todo' && stopsAt(run.settings, 'retry') && t.failures.length > (t.retryOk ?? 0)
@@ -218,12 +225,22 @@ function countTry(run, t, kind, by, reason) {
 
 const openStages = (run) => ['review', 'verify', 'selfImprove'].filter((n) => isOn(run.settings, n) && !run.stages[n])
 
+function modelStep(run) {
+  const { model } = run
+  const pass = 'a different agent compares the model with spec.md, then: stage model --result pass --by <checker> --evidence <each rule, and what it saw>'
+  if (!model) return 'Write model/spec.tla, spec.cfg and rules.md from spec.md, then: model check --by <writer>. If the idea has no risky state: stage model --result skipped --evidence <reason>'
+  if (model.broken.length) return `Correct the design in spec.md and then the model, because ${model.broken.join(', ')} breaks. Then: model check --by <writer>`
+  if (model.idle.length) return `Correct the model, because ${model.idle.join(', ')} cannot break. Then: model check --by <writer>`
+  return modelHash(modelDir(run)) === model.hash ? `Now ${pass}` : 'The model changed after its last check. Run: model check --by <writer>'
+}
+
 function nextStep(run) {
   const { settings, tickets, stages } = run
   const list = (ts) => ts.map((t) => t.id).join(', ')
   if (isOn(settings, 'grilling') && !stages.grilling) return `Grill the user${settings.stages.grilling === 'docs' ? ', write the terms and ADRs in the run worktree and commit them' : ''}. Write spec.md, then: stage grilling --result pass --evidence <path>`
   if (isOn(settings, 'research') && !stages.research) return !run.topics ? `Name the crafts that the result depends on${stopsAt(settings, 'crafts') ? ', and ask the user. Then: topics <name> ... --answer <words>, or: topics none --answer <words>' : '. You decide. Then: topics <name> ... --evidence <reason>, or: topics none --evidence <reason>'}` : run.topics.length ? `Write ${run.topics.map((n) => `craft/${n}.md`).join(', ')} as ../craft-research/SKILL.md says, then: stage research --result pass --evidence <text>` : 'stage research --result skipped --evidence <reason>'
   if (settings.stages.abTest && !stages.abTest) return 'Test the open design questions with ab-test, or skip it if there are none, then: stage abTest --result pass|skipped --evidence <pick or reason>'
+  if (isOn(settings, 'model') && !stages.model) return modelStep(run)
   if (!tickets.length) return `Write ${settings.stages.verify ? `hidden/scenarios.md${stopsAt(settings, 'scenarios') && !run.approvals.scenarios ? ', show it to the user, approve scenarios --answer <words>,' : ''} and ` : ''}the ticket files, then: plan <tickets.json>`
   const open = tickets.filter((t) => ['todo', 'building', 'built'].includes(t.state))
   const waiting = open.filter((t) => needsPlanApproval(run, t))
@@ -520,14 +537,17 @@ function requireBriefs(run) {
 }
 
 // "**Craft rules:** charts-1, charts-3", or "**Craft rules:** none: <reason>".
-function craftLine(run, name, text) {
-  const line = text.match(/^\*\*Craft rules:\*\*[ \t]*(.*)$/m)?.[1].trim()
-  const known = run.craft.map((r) => r.id)
-  if (!line) return { ids: [], problem: `${name} has no line "**Craft rules:**". Name the rules that this ticket must meet, or write "none:" and the reason. Rules: ${known.join(', ')}` }
+const craftLine = (run, name, text) => ruleLine('Craft rules', run.craft.map((r) => r.id), name, text)
+// "**Model rules:** OneCharge", or "**Model rules:** none: <reason>".
+const modelLine = (run, name, text) => ruleLine('Model rules', modelRules(run).map((r) => r.name), name, text)
+
+function ruleLine(title, known, name, text) {
+  const line = text.match(new RegExp(`^\\*\\*${title}:\\*\\*[ \\t]*(.*)$`, 'm'))?.[1].trim()
+  if (!line) return { ids: [], problem: `${name} has no line "**${title}:**". Name the rules that this ticket must meet, or write "none:" and the reason. Rules: ${known.join(', ')}` }
   if (/^none:\s*\S/i.test(line)) return { ids: [] }
   const ids = [...new Set(line.split(/[\s,]+/).map((x) => x.replace(/[`.]/g, '')).filter(Boolean))]
   const wrong = ids.filter((id) => !known.includes(id))
-  return { ids, problem: wrong.length ? `${name} names craft rules that do not exist: ${wrong.join(', ')}. Rules: ${known.join(', ')}` : null }
+  return { ids, problem: wrong.length ? `${name} names ${title.toLowerCase()} that do not exist: ${wrong.join(', ')}. Rules: ${known.join(', ')}` : null }
 }
 
 // ---------- feature map ----------
@@ -574,6 +594,52 @@ function isOldRow(run, { files, checked }) {
   if (!/^[0-9a-f]{7,40}$/.test(checked)) return true
   const r = git(root.path, 'diff', '--name-only', checked, run.branch, '--', ...files.map((f) => `:(literal)${f}`))
   return !r.ok || (files.length > 0 && r.out !== '')
+}
+
+// ---------- model ----------
+
+const modelDir = (run) => runDir(run, 'model')
+// The rules that the design keeps, and that the code must keep too.
+const modelRules = (run) => (run.stages.model?.result === 'pass' ? run.model.passed.rules : [])
+const unownedRules = (run, owned) => modelRules(run).filter((r) => !owned.includes(r.name)).map((r) => r.name)
+const names = (text, name) => new RegExp(`(^|[^\\w-])${name}(?![\\w-])`).test(text)
+
+// Each rule of the model needs a test that has its name, so that a person can find the test of a rule.
+function requireModelTests(run, t, commit) {
+  if (!t.model?.length) return
+  const from = must(root.path, 'merge-base', run.branch, commit)
+  const tests = testFiles(from, commit).map((f) => must(root.path, 'show', `${commit}:${f}`))
+  const missing = t.model.filter((name) => !tests.some((text) => new RegExp(`(?<![A-Za-z0-9])${name}(?![A-Za-z0-9])`).test(text)))
+  if (missing.length) refuse(`Ticket "${t.id}" has no test for these rules of the model: ${missing.join(', ')}. The builder adds a test that tries to break the rule, with the name of the rule in its title. This is not a failed try.`)
+}
+
+function acceptModel(run, o, evidence) {
+  const { model } = run
+  if (!model) refuse('The model has no check. Run first: model check --by <writer>')
+  if (model.hash !== modelHash(modelDir(run))) refuse('The model changed after its last check. Run: model check --by <writer>')
+  if (model.broken.length || model.idle.length) refuse(modelStep(run))
+  const by = requireText(o.by, '--by <the agent that compared the model with spec.md>')
+  if (sameName(by, model.by)) refuse(`"${by}" wrote the model, so "${by}" cannot check it. Use a different agent.`)
+  requireChecker(run, by)
+  const silent = model.rules.filter((r) => !names(evidence, r.name)).map((r) => r.name)
+  if (silent.length) refuse(`The evidence says nothing about ${silent.join(', ')}. For each rule, write its name and what the checker saw.`)
+  const lost = [...new Set(run.tickets.flatMap((t) => t.model ?? []))].filter((n) => !model.rules.some((r) => r.name === n))
+  if (lost.length) refuse(`Tickets of this run must keep ${lost.join(', ')}, but the model does not have it now. Put the rule back.`)
+  closeAgent(run, by)
+  model.passed = { hash: model.hash, rules: model.rules, left: model.left, out: model.out, by }
+}
+
+const modelLines = (run, t) => (t.model?.length ? [`Rules that the code must keep, each with a test that has its name. The design is in ${modelDir(run)}:`, ...modelRules(run).filter((r) => t.model.includes(r.name)).map((r) => `  ${r.name}: ${r.text}`)] : [])
+
+function modelReport(run) {
+  const { model, tickets } = run
+  if (!model) return []
+  const users = (name) => tickets.filter((t) => t.model?.includes(name)).map((t) => `${t.id}: ${t.checks.model ? `pass (${t.checks.model.by})` : 'not checked'}`).join(', ')
+  return ['## Formal check of the design', '',
+    `- TLC checked the model ${model.checks.length} times. ${model.checks.some((c) => c.broken.length) ? `It found these broken rules before any code: ${[...new Set(model.checks.flatMap((c) => c.broken))].join(', ')}.` : 'It found no broken rule.'}`,
+    ...(modelRules(run).length ? modelRules(run).map((r) => `- **${r.name}**: ${r.text} In the code: ${users(r.name) || '**no ticket**'}`) : ['- **The design did not pass this check**, so no ticket had to keep its rules.']),
+    `- The check cannot see: ${oneLine(model.passed?.left ?? model.left)}`,
+    `- Files: ${model.passed?.out ?? model.out}`, '']
 }
 
 const unusedRules = (run) => run.craft.filter((r) => !run.tickets.some((t) => t.craft?.includes(r.id)))
@@ -683,6 +749,11 @@ function deliveryProblems(run) {
   if (!tickets.length) problems.push('There is no plan. Run: plan <tickets.json>')
   if (unfinished.length) problems.push(`These tickets are not finished: ${unfinished.map((t) => t.id).join(', ')}. Run: status`)
   for (const n of openStages(run)) problems.push(`Stage ${n} is on, but has no result. Do it, then run: stage ${n} --result <pass|fail|skipped> --evidence <text>`)
+  if (stages.model?.result === 'pass') {
+    if (run.model.passed.hash !== modelHash(modelDir(run))) problems.push('The model changed after its stage passed. Run: model check --by <writer>, and then stage model again.')
+    const unowned = unownedRules(run, tickets.flatMap((t) => t.model ?? []))
+    if (unowned.length) problems.push(`No ticket keeps these rules of the model: ${unowned.join(', ')}. Plan a ticket for them.`)
+  }
   const head = git(root.path, 'rev-parse', run.branch).out
   if (stages.verify?.result === 'pass' && stages.verify.commit !== head && changedFiles(stages.verify.commit, head).some((f) => !isRunNote(settings, f))) problems.push('The run branch changed after verify. Verify the change, then run: stage verify again.')
   const lost = tickets.filter((t) => t.state === 'done' && !git(root.path, 'merge-base', '--is-ancestor', t.commit, run.branch).ok)
@@ -723,6 +794,7 @@ function reportText(run) {
       const users = tickets.filter((t) => t.craft?.includes(r.id)).map((t) => `${t.id}: ${t.checks.craft ? `pass (${t.checks.craft.by})` : 'not checked'}`)
       return `- **${r.id}**: ${r.rule} ${users.length ? users.join(', ') : '**No ticket used it.**'}`
     }), ''] : []),
+    ...modelReport(run),
     ...(tickets.some((t) => t.breaks?.length) ? ['## Old features that a ticket could break', '', ...tickets.filter((t) => t.breaks?.length).map((t) => `- **${t.id}**: ${t.breaks.join(', ')}: ${t.checks.accept ? `still work (${t.checks.accept.by})` : 'not checked'}`), ''] : []),
     ...(tickets.some((t) => t.look) ? ['## What the builders saw in their results', '', ...tickets.filter((t) => t.look).map((t) => `- **${t.id}**: weakest: ${t.look.weakest.replace(/\s*\n\s*/g, ' ')} Changed: ${t.look.changed.replace(/\s*\n\s*/g, ' ')}`), ''] : []),
     ...(tickets.some((t) => t.control) ? ['## Control builds', '', ...tickets.filter((t) => t.control).map((t) => `- **${t.id}**: ${{ brief: 'you picked the build with craft rules', control: '**you picked the build without craft rules**', tie: 'you saw no clear difference, so the build with craft rules stays' }[t.control.winner] ?? '**you did not compare the builds**'}. ${(t.control.picks ?? []).map((x) => `You said: "${oneLine(x.answer)}" `).join('')}${t.control.evidence ?? ''}${t.control.commit ? ` Branch \`${run.branch}-${controlName(t)}\`.` : ''}`), ''] : []),
@@ -810,11 +882,11 @@ const commands = {
     const base = requireText(o.base, '--base <branch>')
     const commit = git(root.path, 'rev-parse', '--verify', '--quiet', `${base}^{commit}`)
     if (!commit.ok) refuse(`"${base}" is not a commit. Name a branch that exists. A new repository needs one commit first.`)
-    const run = { id, idea: requireText(o.idea, '--idea'), branch: `factory/${id}`, base, baseCommit: commit.out, started: now(), finished: null, settings, approvals: {}, stages: {}, tickets: [], exceptions: [], choices: [], writingNotes: [], checkout: checkoutState(), checkoutChanges: [], topics: null, craft: [], agents: [], gate: null, scenarios: null, log: [] }
+    const run = { id, idea: requireText(o.idea, '--idea'), branch: `factory/${id}`, base, baseCommit: commit.out, started: now(), finished: null, settings, approvals: {}, stages: {}, tickets: [], exceptions: [], choices: [], writingNotes: [], checkout: checkoutState(), checkoutChanges: [], topics: null, craft: [], model: null, agents: [], gate: null, scenarios: null, log: [] }
     if (git(root.path, 'rev-parse', '--verify', '--quiet', `refs/heads/${run.branch}`).ok) refuse(`Branch ${run.branch} exists. Use a different run name.`)
     ignoreRuns()
     const tree = addTree(run, 'run', run.branch, commit.out)
-    for (const folder of ['tickets', 'evidence', 'hidden', 'craft']) mkdirSync(runDir(run, folder), { recursive: true })
+    for (const folder of ['tickets', 'evidence', 'hidden', 'craft', 'model']) mkdirSync(runDir(run, folder), { recursive: true })
     writeJson(runDir(run, 'run.json'), run)
     const dirty = git(root.path, 'status', '--porcelain', '--untracked-files=no').out
     return `Run ${id} started.\nRun branch: ${run.branch}\nRun worktree: ${tree}\nNotes, spec and tickets: ${runDir(run)}${dirty ? '\nWARNING: your checkout has changes that are not committed. The run does not see them. Tell the user.' : ''}\nNext: ${nextStep(run)}`
@@ -845,15 +917,41 @@ const commands = {
     })
   },
 
+  async model([action], o) {
+    if (action === 'tools') {
+      const { problem, downloads } = checkerTools()
+      return problem ? `This machine cannot check a model yet. ${problem}` : downloads.length ? `This machine can check a model. The first check downloads: ${downloads.join(', ')}. Tell the user in the setup.` : 'This machine can check a model. Nothing to download.'
+    }
+    if (action !== 'check') refuse('Use: model tools, or model check --by <writer>')
+    const run = currentRun()
+    if (!isOn(run.settings, 'model')) refuse(`${SWITCHES.model} is off in this run.`)
+    const by = requireText(o.by, '--by <the agent that wrote the model, or main>')
+    checkWriting(run, runTextProblems(run, 'model/rules.md'), 'Correct rules.md, then run this again.')
+    const result = await checkModel(modelDir(run))
+    if (result.problems) refuse(`The model is not checked:\n- ${result.problems.join('\n- ')}`)
+    const { rules, left, hash, out, broken, idle } = result
+    return change((fresh) => {
+      const facts = { by, rules, left, hash, out, broken: broken.map((b) => b.name), idle }
+      closeAgent(fresh, by)
+      fresh.model = { ...facts, passed: fresh.model?.passed ?? null, checks: [...(fresh.model?.checks ?? []), { at: now(), broken: facts.broken, idle }] }
+      const meaning = (name) => rules.find((r) => r.name === name)?.text ?? 'The system can get stuck in a state with no next step.'
+      if (broken.length) return `The design breaks its rules. No code exists yet, so correct the design now.\n${broken.map((b) => `\n${b.name}: ${meaning(b.name)}\n${b.path}`).join('\n')}\n\nDo not make a rule weaker. Report: ${join(out, 'report.md')}\nNext: ${nextStep(fresh)}`
+      if (idle.length) return `Each rule holds, but ${idle.join(', ')} also holds without its protection. So the check proves nothing about it. In spec.tla, let Without = "${idle[0]}" remove what protects that rule. If nothing in the design protects it, the model is too simple.\nNext: ${nextStep(fresh)}`
+      return `Each rule holds, and each one breaks without its protection: ${rules.map((r) => r.name).join(', ')}. Report: ${join(out, 'report.md')}\nNext: ${nextStep(fresh)}`
+    })
+  },
+
   plan([file]) {
     const added = readJson(file ?? refuse('Name the file: plan <tickets.json>'))
     return change((run) => {
-      for (const n of ['grilling', 'research', 'abTest']) if (isOn(run.settings, n) && !run.stages[n]) refuse(`${SWITCHES[n]} is on, but has no result. The plan needs it. Do it, then run: stage ${n} --result pass|skipped --evidence <text>`)
+      for (const n of ['grilling', 'research', 'abTest', 'model']) if (isOn(run.settings, n) && !run.stages[n]) refuse(`${SWITCHES[n]} is on, but has no result. The plan needs it. Do it, then run: stage ${n} --result pass|skipped --evidence <text>`)
       const problems = planProblems(run.tickets, added)
       const most = run.settings.limits.maxTickets
       const craft = new Map()
       const map = featureMap(run)
       const breaks = new Map()
+      const model = new Map()
+      if (run.stages.model?.result === 'pass' && run.model.passed.hash !== modelHash(modelDir(run))) problems.push('The model changed after its stage passed. Run: model check --by <writer>, and then stage model again.')
       if (run.tickets.length + (added?.length ?? 0) > most) problems.push(`The limit is ${most} tickets, and this makes ${run.tickets.length + added.length}. Ask the user which part to do first, or for a higher limit.`)
       if (run.settings.stages.verify && !scenariosHash(run)) problems.push(`Write ${runDir(run, 'hidden', 'scenarios.md')} first, from spec.md. The scenarios must exist before the code.`)
       if (run.settings.stages.verify && !run.tickets.length && stopsAt(run.settings, 'scenarios') && (!run.approvals.scenarios || run.scenarios !== scenariosHash(run))) problems.push('The user wants to see the hidden scenarios. Show them, then run: approve scenarios --answer <words>')
@@ -866,6 +964,11 @@ const commands = {
           if (problem) problems.push(problem)
           craft.set(t.id, ids)
         }
+        if (modelRules(run).length && existsSync(path)) {
+          const { ids, problem } = modelLine(run, path, readFileSync(path, 'utf8'))
+          if (problem) problems.push(problem)
+          model.set(t.id, ids)
+        }
         if (map.items.size && existsSync(path)) {
           const { ids, problem } = breakLine(path, readFileSync(path, 'utf8'), map)
           if (problem) problems.push(problem)
@@ -873,9 +976,11 @@ const commands = {
         }
         if (t.control && !(run.settings.controlBuilds && craft.get(t.id)?.length)) problems.push(`Ticket "${t.id}" has "control", but ${run.settings.controlBuilds ? 'it names no craft rules, so there is nothing to compare' : 'the user did not turn control builds on'}.`)
       }
+      const unowned = problems.length ? [] : unownedRules(run, [...run.tickets.flatMap((t) => t.model ?? []), ...[...model.values()].flat()])
+      if (unowned.length) problems.push(`No ticket keeps these rules of the model: ${unowned.join(', ')}. Name each one in the "**Model rules:**" line of the ticket that builds it`)
       if (problems.length) refuse(`The plan is not saved:\n- ${problems.join('\n- ')}`)
       const warning = checkWriting(run, runTextProblems(run, 'spec.md', ...added.map((t) => `tickets/${t.id}.md`)), 'Correct these files, then run plan again.')
-      for (const t of added) run.tickets.push({ id: t.id, title: t.title.trim(), kind: t.kind, blockedBy: t.blockedBy, state: 'todo', tries: 0, builder: null, commit: null, checks: {}, failures: [], allowed: [], cause: null, craft: craft.get(t.id) ?? [], breaks: breaks.get(t.id) ?? [], control: t.control ? { builder: null } : null })
+      for (const t of added) run.tickets.push({ id: t.id, title: t.title.trim(), kind: t.kind, blockedBy: t.blockedBy, state: 'todo', tries: 0, builder: null, commit: null, checks: {}, failures: [], allowed: [], cause: null, craft: craft.get(t.id) ?? [], breaks: breaks.get(t.id) ?? [], model: model.get(t.id) ?? [], control: t.control ? { builder: null } : null })
       run.scenarios ??= scenariosHash(run)
       const old = [...new Set([...breaks.values()].flat())].filter((id) => isOldRow(run, map.items.get(id)))
       const oldRows = old.length ? `\nThe code of these features changed after the map was checked, so read the code too: ${old.join(', ')}. After the run, the user can start /maintain-feature-map.` : ''
@@ -957,7 +1062,7 @@ const commands = {
       const file = runDir(run, 'tickets', `${controlName(t)}.md`)
       writeFileSync(file, readFileSync(runDir(run, 'tickets', `${id}.md`), 'utf8').replace(/^\*\*Craft rules:\*\*.*\r?\n/m, ''))
       Object.assign(t.control, { builder, base })
-      return [`Control build of ${id}, builder ${builder}.`, `Worktree: ${tree}`, `Branch: ${branch}`, `Ticket: ${file}`, ...tasteLine(), 'Give it the normal builder brief, without the craft rules and the look note. Do not say that it is a control build.', `Put "${builder}" in the description of the subagent.`].join('\n')
+      return [`Control build of ${id}, builder ${builder}.`, `Worktree: ${tree}`, `Branch: ${branch}`, `Ticket: ${file}`, ...modelLines(run, t), ...tasteLine(), 'Give it the normal builder brief, without the craft rules and the look note. Do not say that it is a control build.', `Put "${builder}" in the description of the subagent.`].join('\n')
     })
   },
 
@@ -1058,6 +1163,7 @@ const commands = {
       return [`${id}: try ${t.tries + 1} of ${maxTries(run)}, builder ${builder}.`, `Worktree: ${tree}`, `Branch: ${branchOf(run, t)}`, `Ticket: ${runDir(run, 'tickets', `${id}.md`)}`,
         ...(run.settings.prepare ? [`Prepare: ${run.settings.prepare}`] : []), `Checks: ${run.settings.checks.join(' ; ')}`, ...(last ? [`Last failure (${last.kind}): ${last.reason}`] : []), ...(needsCause(t) ? [`Cause note, before the fix: ${causeFile(run, t)}`] : []),
         ...(t.craft?.length ? [`Craft rules, in ${runDir(run, 'craft')}:`, ...run.craft.filter((r) => t.craft.includes(r.id)).map((r) => `  ${r.id}: ${r.rule}`)] : []),
+        ...modelLines(run, t),
         ...(t.breaks?.length ? [`Must still work: ${t.breaks.join(', ')}. See ${featureMap(run).paths.join(' and ')}`] : []),
         ...(t.craft?.length ? [`Look note, after the rules pass: ${lookFile(run, t)}`] : []),
         ...tasteLine(),
@@ -1076,6 +1182,7 @@ const commands = {
       refuseGuardProblems(run, t, must(tree, 'rev-parse', 'HEAD'))
       const { cause, signs } = checkCause(run, t, must(tree, 'rev-parse', 'HEAD'))
       const look = checkLook(run, t)
+      requireModelTests(run, t, must(tree, 'rev-parse', 'HEAD'))
       const warning = checkWriting(run, ticketWriting(run, t, must(tree, 'rev-parse', 'HEAD')), AMEND) + (signs.length ? `\nTell the checker to look at these. They can hide a failure:\n- ${signs.join('\n- ')}` : '')
       Object.assign(t, { state: 'built', commit: must(tree, 'rev-parse', 'HEAD'), checks: {}, cause, look })
       closeAgent(run, t.builder)
@@ -1105,7 +1212,7 @@ const commands = {
   check([id], o) {
     const by = requireText(o.by, '--by <name of the checker>')
     const kinds = (o.kind ?? 'accept').split(',').map((k) => k.trim())
-    if (kinds.some((k) => !['accept', 'cause', 'craft', 'review'].includes(k))) refuse('Use --kind with accept, cause, craft and review, for example --kind accept,review. The command "test" records the tests.')
+    if (kinds.some((k) => !['accept', 'cause', 'craft', 'model', 'review'].includes(k))) refuse('Use --kind with accept, cause, craft, model and review, for example --kind accept,review. The command "test" records the tests.')
     if (Boolean(o.pass) === (o.fail !== undefined)) refuse('Use one of these: --pass, or --fail <reason>.')
     return change((run) => {
       const t = ticketOf(run, id)
@@ -1116,8 +1223,8 @@ const commands = {
       closeAgent(run, by)
       if (o.fail !== undefined) return countTry(run, t, kinds.join(', '), by, requireText(o.fail, '--fail <reason>'))
       const evidence = requireText(o.evidence, '--evidence <what the checker saw>')
-      const silent = [...(kinds.includes('craft') ? t.craft ?? [] : []), ...(kinds.includes('accept') ? t.breaks ?? [] : [])].filter((r) => !new RegExp(`(^|[^\\w-])${r}(?![\\w-])`).test(evidence))
-      if (silent.length) refuse(`The evidence says nothing about ${silent.join(', ')}. For each craft rule, and each feature under "Could break", write its id and what the checker saw.`)
+      const silent = [...(kinds.includes('craft') ? t.craft ?? [] : []), ...(kinds.includes('model') ? t.model ?? [] : []), ...(kinds.includes('accept') ? t.breaks ?? [] : [])].filter((r) => !names(evidence, r))
+      if (silent.length) refuse(`The evidence says nothing about ${silent.join(', ')}. For each craft rule, each rule of the model, and each feature under "Could break", write its id and what the checker saw.`)
       for (const k of kinds) t.checks[k] = { by, evidence }
       return `${id}: ${kinds.join(' and ')} pass. Next: ${nextStep(run)}`
     })
@@ -1227,6 +1334,10 @@ const commands = {
         if (stopsAt(run.settings, 'design')) refuse('The user picks the design. Ask as step 4 of ab-test says, then run: approve design --answer <words>')
         ;(run.choices ??= []).push(`the design. ${evidence}`)
       }
+      if (name === 'model') {
+        if (o.result === 'pass') acceptModel(run, o, evidence)
+        else if (run.model?.broken.length) run.approvals.model = { answer: requireText(o.answer, `--answer <the user's words>. The design breaks ${run.model.broken.join(', ')}, and only the user can accept that, so`), at: now() }
+      }
       let warning = name === 'grilling' && o.result === 'pass' ? requireSpec(run) : ''
       if (name === 'research') {
         if (run.tickets.length) refuse('The plan exists already, and its tickets use the rules of the first briefs.')
@@ -1288,12 +1399,12 @@ const commands = {
   },
 }
 
-function main() {
+async function main() {
   const text = { type: 'string' }
   try {
     const { values, positionals: [name, ...rest] } = parseArgs({ allowPositionals: true, options: { idea: text, base: text, confirm: text, answer: text, builder: text, by: text, kind: text, pass: { type: 'boolean' }, fail: text, evidence: text, reason: text, result: text, method: text, none: text } })
     const command = Object.hasOwn(commands, name ?? '') ? commands[name] : refuse(`Use one of these commands: ${Object.keys(commands).join(', ')}`)
-    console.log(command(rest, values))
+    console.log(await command(rest, values))
   } catch (e) {
     if (!(e instanceof Refusal) && !e.code?.startsWith?.('ERR_PARSE_ARGS')) throw e
     console.error(`REFUSED: ${e.message}`)
@@ -1301,4 +1412,4 @@ function main() {
   }
 }
 
-main()
+await main()
