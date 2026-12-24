@@ -70,18 +70,42 @@ Mock only at system boundaries: external APIs, time, randomness, and the file sy
 
 ## TDD loop for a bug fix
 
-Use it when the request asks for a test, or the bug has a cheap, obvious test path. Skip it when the only test would need broad harness setup, brittle mocks, slow infrastructure or production-only state. Then use the nearest real check (a script, a reproduction command, browser automation) and say so.
+Use it when the request asks for a test, or the bug has a cheap, obvious test path. If only production state shows the bug, no test can catch it: use the nearest real check (a script, a reproduction command, browser automation) and say so.
 
-1. State the intended behavior, the current behavior and the smallest reproduction.
+1. State the intended behavior, the current behavior and the smallest reproduction. Prove the cause first (the `root-cause` skill).
 2. Pick the narrowest existing test layer for that code path.
 3. Write one focused test that encodes the intended behavior.
 4. Run it. It must fail **for the intended reason**. If not, fix the test first.
-5. Make the smallest production change.
+5. Make the smallest production change that removes the cause, not only the symptom.
 6. Run it again, then the nearby tests.
 
-For new features: agree the interface ("seams") with the user first, then do one vertical slice at a time, red then green. Do not write all tests first.
+### An expensive test
+
+The only test that can catch the bug needs a broad setup, many fakes or slow infrastructure. Say what it costs to write and to run. Then ask the user: write it, or prove the fix with the nearest real check. In full automation, write it.
+
+### New features
+
+Agree the interface ("seams") with the user first, then do one vertical slice at a time, red then green. Do not write all tests first.
 
 Never change a test only to match a wrong implementation. Never weaken an assertion unless the required behavior changed, and say why.
+
+## Prune tests
+
+Use this when the user asks to clean up tests, or when a test you read breaks "What earns a test". Look only at the tests of the task, unless the user asks for the whole suite.
+
+1. Name the real bug that the test can catch. If you can name one, keep the test.
+2. Prove the problem. Work in a copy, or undo each trial edit.
+   - **Tautology:** break the behavior that the test names. The test still passes.
+   - **Near-duplicate:** break the behavior. Both tests fail for the same reason, and the second one has no case of its own.
+   - **Implementation detail:** change the internals and keep every result. The test fails.
+   - **Glue code or a library:** name the code that the test runs. No line of it is a decision of this project.
+3. If no other test protects a behavior that matters, correct the test. Do not delete it.
+4. Show one list: the test, the reason, the proof, and "delete" or "correct". Ask the user before you delete a test.
+5. Run the remaining tests after the change.
+
+In full automation, delete only a test that git has in a commit and that has a proof. Name each one in the report. A run of `software-factory` is different: it deletes no test, and lists them in its summary.
+
+A slow test, or a test that fails only sometimes, is not a reason to delete it. Find the cause.
 
 ## Report
 

@@ -4,7 +4,7 @@ Access was checked with curl on 2026-12-05. "Open" means a script got the page. 
 
 | Venue | Field | Paper list (open) | Full text | Notes |
 |---|---|---|---|---|
-| NeurIPS | ML | `proceedings.neurips.cc/paper_files/paper/<year>`; `neurips.cc/virtual/<year>/papers.html` | proceedings PDFs | OpenReview is blocked. Datasets and Benchmarks is a separate track. |
+| NeurIPS | ML | `neurips.cc/virtual/<year>/papers.html`; `proceedings.neurips.cc/paper_files/paper/<year>` | proceedings PDFs | On 2026-12-23 the proceedings page for 2025 had only 64 papers of the Creative AI track, and no main track. Use the virtual page for the list. OpenReview is blocked. Datasets and Benchmarks is a separate track. |
 | ICLR | ML | `iclr.cc/virtual/<year>/papers.html` (titles, abstracts) | OpenReview only (blocked) | Use the arXiv copy for full text, or the user's Chrome for OpenReview. |
 | ICML | ML | `proceedings.mlr.press/v<vol>/`; `icml.cc/virtual/<year>/papers.html` | PMLR PDFs | Volume 235 = 2024, 267 = 2025. Find newer volumes on the PMLR index. |
 | CVPR | Vision | `openaccess.thecvf.com/CVPR<year>?day=all`; `cvpr.thecvf.com/virtual/<year>/papers.html` | CVF PDFs | Workshops are listed apart. |

@@ -27,7 +27,7 @@ Map the subject as a tree of decisions. Each decision has the decisions that dep
 
 Each round asks the full frontier, and nothing else. If question B depends on the answer to question A, ask B in a later round. Number the questions across the session, and do not start again at 1.
 
-1. **Find the facts first.** If a question needs a fact from the code, files or tools, find it yourself. Read files, or start an `Explore` subagent for a wide search. Never ask the user for a fact you can find.
+1. **Find the facts first.** If a question needs a fact from the code, files or tools, find it yourself. Read the files yourself. If the search is wide, you can offer an `Explore` subagent. Ask first, as the `asking-the-user` skill says. Never ask the user for a fact you can find.
    If a diagram has an item that can be a state or an edge, and the answer is not clear from `GLOSSARY.md` or from an earlier answer in this conversation, add one picker question to this round (see "Unclear items" in the `diagramming` skill).
 2. **Draw the complex mappings.** See [Diagrams](#diagrams).
 3. **Ask the closed questions with the picker.** Follow the `asking-the-user` skill.
@@ -79,7 +79,7 @@ Do these steps in this order:
    - Wait, what?: read `../wait-what/SKILL.md`, and follow it for the whole plan, not only the last message.
    - Both: do "In your own words" first, then "Wait, what?".
 
-   If the user corrects you, change the decisions. If a correction opens a new decision, go back to the rounds.
+   If the user corrects you, change the decisions. Then correct each file that this session wrote from the old decision, such as a glossary entry or an ADR. If a correction opens a new decision, go back to the rounds.
 3. **Final map.** Draw one diagram of the whole design that you and the user agreed on, with the method that the user picked. Show each state and each edge (see "States and edges" in the `diagramming` skill), and the question number that decided each one. Mark each open decision as open. If it has more than about 12 states, draw one map for each area.
 4. **Confirm.** Ask with `AskUserQuestion` if the map is correct. Name the map number in the question. Do not act on the plan until the user confirms.
 

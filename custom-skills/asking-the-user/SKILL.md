@@ -1,6 +1,6 @@
 ---
 name: asking-the-user
-description: Rules for asking the user questions with AskUserQuestion. Recommended option first, the "Other" box, questions that are complete without the chat text, closed and open questions, and the question about how many subagents to start. Use before an AskUserQuestion call, and before you start subagents for a skill.
+description: Rules for asking the user questions with AskUserQuestion. Recommended option first, the "Other" box, questions that are complete without the chat text, closed and open questions, what to do when nobody can answer, and the question about how many subagents to start. Use before an AskUserQuestion call, and before you start subagents for a skill.
 ---
 
 # Asking the user
@@ -26,6 +26,18 @@ The user can always answer in their own words:
 
 - The picker always shows an "Other" box. Do not add your own "Other" option, and do not ask the user to choose only from your options.
 - If an answer in "Other" or in a note changes the question, accept it. Do not force it back into one of your options.
+
+## When nobody can answer
+
+**If the user is there, ask, and wait.** In full automation, nobody can answer: an autonomous run of `software-factory`, or a session that a schedule or a script started. Then decide:
+
+- Take the answer that the calling skill gives for this case. If it gives none, take the option that is easiest to undo.
+- Name each decision and its reason in the report.
+- A step that nobody can undo waits for the user, unless the user approved exactly that step before: a payment, a message to a person, a publication, a force-push, or deleted data that git does not keep. Leave it out, say so, and continue with the rest.
+
+A session is not full automation only because the user is slow to answer, or because the permission mode asks less.
+
+With the hook in [`references/ask-first.md`](references/ask-first.md), Claude Code itself asks before some of these steps. It needs its own yes from the user.
 
 ## How many subagents
 

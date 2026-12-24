@@ -36,7 +36,7 @@ If the user types nothing, ask which target to use. If the user describes a bug,
 2. Find its `map/README.md`. If it is missing, or says "Partial map", offer `/feature-map`. If the user says no, stop.
 3. **Scan the source for hidden dependencies.** Do this before you trust the map. Start from the code of the target, and search in both directions: what it uses, and what uses it. Look for shared modules, schemas, migrations, config, flags, stores, topics, and other readers of the same data.
 4. Make the list of **target rows**: the map rows of the target, and of each dependency that the scan found. If a dependency has no row, the map is not current.
-5. Check that the target rows are current. For each row, compare the commit in its **Checked** column with the code. Look at the files in **Source**, and at the files that the scan found.
+5. Check that the target rows are current. For each row, compare the commit in its **Checked** column with the code. Look at the files in **Source**, and at the files that the scan found. Use the rule "When a row is current" in `../maintain-feature-map/SKILL.md`. An old commit alone does not make a row old.
    - For an area or `full`, compare with the code now, including uncommitted changes.
    - For `diff`, compare with the merge base. The changes in the branch do not make a row old, because they are what you test. A row that was checked on the branch, and still matches the code now, is also current. An item that only the branch adds does not need a row.
 6. If a target row is not current, name it, and offer `/maintain-feature-map`. For `diff`, recommend a run on the base branch. A bug in the branch then does not go into the map as correct behavior. If the user says no, stop.
@@ -85,9 +85,12 @@ Do this yourself for each failure, also for one that a subagent or the user repo
    | It fails again, and the expected behavior has a source. | It is a bug. Draft a ticket. |
    | It fails again, and the failure is clear: a crash, lost data, or an action that does nothing. | It is a bug. Draft a ticket. |
    | It happens again, but nothing says what is correct. | Put it in the question list for the review. |
-   | It does not happen again. | Put it in the report under "Not reproduced", with the number of tries. Do not write a ticket. |
+   | It does not happen again. | Draft a ticket with the status **not reproduced**, the number of tries and the evidence. Also put it in the report under "Not reproduced". |
 
-3. Look in the source for the cause. Put symptoms in one ticket only if you proved that they have one cause. If not, write one ticket for each wrong behavior.
+3. Look for the cause. Follow steps 1 to 3 of `../root-cause/SKILL.md`, and stop there. **QA finds a cause. It does not fix it.** Do not change product code for a test: read the source, the logs and the values in the running app.
+   - Record **proven** or **not proven**, with the proof or with what you tried. "Not proven" is a correct result. Do not spend more time on the cause than on the test of the next feature.
+   - Put symptoms in one ticket only if you proved that they have one cause. If not, write one ticket for each wrong behavior.
+   - The ticket still describes the behavior. The cause goes in the session report.
 
 After the last run, clean up each instance that this session started. Confirm that the evidence still exists.
 
@@ -114,11 +117,13 @@ Send nothing before that yes. Then send only what the user approved. If a call f
 
 Write `report.md` in `.claude/skills/verify-<app>/qa/<YYYY-MM-DD>-<target>/`, as `references/ticket-format.md` says. If the folder exists, add `-2` to the name. Local tickets go in the same folder.
 
+With Node 18+, check the causes: `node <root-cause folder>/check.mjs --qa <report.md>`. Correct what it finds.
+
 Give each feature one verdict:
 
 - **fail:** it has one or more proven bugs. Name the blocked cases too.
 - **blocked:** it has no proven bug, but a planned case did not run. Give the reason.
-- **pass:** every planned case ran, and there is no proven bug.
+- **pass:** every planned case ran, and there is no proven bug. Name each ticket that is **not reproduced**.
 
 A pass means that these cases found no bug. It does not mean that the feature has none.
 
@@ -130,7 +135,7 @@ A retest needs the verification skill. It does not need a current map.
 
 1. Read the ticket from the tracker or the local file. If it has no steps or no acceptance criteria, tell the user, and ask what "fixed" means.
 2. Confirm that the instance runs the code that has the fix. Record the commit.
-3. Repeat the steps, and check each acceptance criterion. Then test the behavior next to it, because a fix can break it.
+3. Repeat the steps, and check each acceptance criterion. If the status of the ticket is **not reproduced**, a pass does not show that something was fixed. Say so, and do not offer to close it for that reason only. Then test the behavior next to it, because a fix can break it. If the session report has a proven cause, also start that cause in a different way. If it still fails, the fix is only at the symptom: say so in the comment.
 4. Give each criterion **pass**, **fail** or **blocked**. The ticket passes only if every criterion passes.
 5. Draft a comment with the commit, the results and the evidence. If the ticket passed, offer to close it. If it failed and is closed, offer to reopen it.
 6. Ask for a yes before you change the ticket. For a local ticket, change its **Status** line and add the result.

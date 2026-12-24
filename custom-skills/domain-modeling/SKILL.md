@@ -39,9 +39,10 @@ Create a file only when you have something to write in it. The first time you cr
 
 - **Challenge a conflict.** If the user uses a term in a different meaning from `GLOSSARY.md`, say so at once: "The glossary defines **Cancellation** as X. You seem to mean Y. Which is correct?"
 - **Make vague words exact.** If a word has two meanings, propose one term for each meaning: "Do you mean the **Customer** or the **User**? They are different."
+- **Name the owner of a general word.** If "status", "action", "event" or "type" means two things in one context, put the concept that owns it in front: **Message Action**, not **Action**. In two different contexts, keep the short word, because the context already says which one it is.
 - **Test with cases.** Make up specific edge cases that force a clear line between two terms.
 - **Check the code.** If the user says how something works, read the code. If the code does something different, say so: "The code cancels a full **Order**. You said that part of an order can be cancelled. Which is correct?"
-- **Write the term at once.** When the user agrees on a term, update `GLOSSARY.md` immediately. Do not collect terms for later. Use [`references/glossary-format.md`](references/glossary-format.md).
+- **Write the term at once.** When the user agrees on a term, update `GLOSSARY.md` immediately. Do not collect terms for later. If a later answer changes the term, correct the entry at once. Use [`references/glossary-format.md`](references/glossary-format.md).
 - **Offer an ADR only when all three are true:**
   1. The decision is hard to undo.
   2. A future reader will not understand it without the reason.
@@ -61,6 +62,6 @@ Write each glossary entry and each ADR in STE (the `ste-writing` skill). Follow 
 
 ## Sources
 
-- Matt Pocock: `domain-modeling` skill, `ADR-FORMAT.md` and `GLOSSARY-FORMAT.md` (github.com/mattpocock/skills at commit `0cf239c`, MIT).
+- Matt Pocock: `domain-modeling` skill, `ADR-FORMAT.md` and `GLOSSARY-FORMAT.md` (github.com/mattpocock/skills at commit `688f28b`, MIT).
 - Martin Fowler, "BoundedContext" (martinfowler.com/bliki).
 - Rewritten in our own words. The STE and comment-rules writing rules are ours.

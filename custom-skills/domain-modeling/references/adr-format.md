@@ -41,13 +41,15 @@ Good topics:
 
 ## When a decision changes
 
+If this session wrote the ADR, correct it in place. The steps below are for an ADR that the project used already.
+
 Do not edit the old ADR to tell a story. Follow the `comment-rules` skill: no history in the text.
 
 1. Write a new ADR for the new decision.
 2. Put the old approach under its **Considered options**: "We did X. We stopped because Y."
 3. Delete the old ADR. Git keeps it.
 
-Also delete any ADR that does not pass the three tests.
+An old ADR that does not pass the three tests can go too. Name it and the reason, and ask the user before you delete it. In full automation, delete it, and name it in the report. Git keeps it.
 
 ## Source
 

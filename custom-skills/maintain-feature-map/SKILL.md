@@ -30,15 +30,18 @@ Read these before you start:
 
 Compare the code now, with uncommitted changes, to the commit in the **Checked** column of each row. Group the rows by commit, and run `git diff --name-status -M <commit>` one time for each group. Also list the untracked files.
 
-A row is stale if one of these is true:
+### When a row is current
 
-- A file in its **Source** column changed, moved or was deleted.
+The other map skills use this rule too. A changed file is only a sign: read its diff before you decide. A row is stale if one of these is true:
+
+- The code of the item changed, or code in the same file that it uses. A change in a different part of the file does not count.
+- A file in its **Source** column moved or was deleted.
 - An item at one end of the connection is stale.
 - A file that it depends on changed, although no row names that file. Examples are a shared module, a schema, a migration, a config file, a flag or a dependency version. Search for what uses the file. If it reaches most of the app, say so, and recommend **full**.
 - Its **Checked** commit is not in the git history, or is marked `+`.
 - It is **unreachable** or **source only**, and the reason is no longer true. For example, the local stack now starts the mailer.
 
-If only the line numbers moved, and the code of the item is the same, correct the **Source** column. Do not drive the item for that reason only.
+All other rows are current, also if their **Checked** commit is old. If the line numbers moved, correct the **Source** column. Do not drive the item for that reason only, and do not change its **Checked** commit.
 
 ## 3. Find what is missing
 
