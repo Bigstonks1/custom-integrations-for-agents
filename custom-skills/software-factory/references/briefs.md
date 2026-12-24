@@ -135,6 +135,35 @@ Review one whole run. Do not change files. Worktree: <run worktree>. Read: <spec
 Return: pass or fail for part 1, with the problems / the suggestions of part 2. A suggestion never fails the review.
 ```
 
+## Test check brief
+
+Open a place first: `F agent check <name>`.
+
+```
+Find old tests that earn no place. Do not change the project. Worktree: <run worktree>. Read: <skills folder>/test-rules/SKILL.md, and git diff --stat <base>...<run branch>
+Look at the tests in the files that this diff changed, and at the tests that run the changed code. Look at no more than 30 tests. Take the tests of the changed files first.
+Copy the worktree to a temporary folder, and make each trial edit there.
+Follow steps 1 to 3 of "Prune tests". Do not follow steps 4 and 5: the user decides after the run.
+A test that you only suspect is not a finding. Put it under "Not looked at", with what you could not prove.
+No finding is a correct result.
+
+Return the text of tests.md.
+```
+
+The format of `tests.md`. `F stage testCheck` refuses an entry without its proof:
+
+```markdown
+**Looked at:** 12 tests in `cart.test.js` and `price.test.js`
+**Not looked at:** the 40 tests in `e2e/`, because they need a server
+
+### 1. `price.test.js`: `adds the tax`
+**Kind:** tautology
+**Proof:** I changed the tax to 0 in `price.js:14`. The test still passes, because it calls `addTax` for the expected value.
+**Do:** correct: no other test protects the tax
+```
+
+"Kind" is `tautology`, `near-duplicate`, `implementation detail` or `glue code or a library`. "Do" is `delete` or `correct`, with the reason. With no finding, write the line "No test to remove." after the first two.
+
 Do not tell a builder or a checker that hidden scenarios exist.
 
 ## Scenario file

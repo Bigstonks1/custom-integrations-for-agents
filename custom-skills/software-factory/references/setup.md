@@ -47,6 +47,8 @@ Each screen is one `AskUserQuestion` call. If a screen has more than four questi
 | Review: does a second agent review the code of each ticket? | `review` | "No" keeps the tests and the acceptance check. |
 | Verify and QA: do I drive the real app and try to break it? | `verify` | Name the `verify-<app>` skill, or say that there is none. |
 
+| Test check: do I look for old tests that prove nothing? Ask only if the project has tests. | `testCheck` | Name the number of tests, and the folder. **Yes** (`true`): at the end, an agent looks at the tests near the change. It breaks the code in a copy, and lists each test that does not notice. The run deletes none, and you decide later / **No** (`false`). Recommend "yes" if the project has many tests that agents wrote. |
+
 **If the mode is `mixed`,** ask two more questions, each with more than one answer. What the user does not pick, you decide alone. Leave out a point whose stage is off.
 
 - "Which decisions before the build are yours?" The crafts (`crafts`) / The design (`design`) / The hidden scenarios (`scenarios`) / The plan (`plan`). Recommend `design` and `plan`.
@@ -91,7 +93,7 @@ If the end is `merged` and the mode is `autonomous`, say it in plain words: "Cod
 | Do I add a guard hook for the time of the run? It stops an agent that leaves its ticket. | `guard.hook` | Yes. Name the file: `.claude/settings.local.json`. "No" keeps only the check of each ticket before its merge. Then nothing blocks a force-push or a skipped git hook. |
 | A ticket needs a new package. What do I do? | `guard.newDependencies` | `ask`: I ask you, and park the ticket if you are away / `allow` / `block` |
 | Which files must a ticket not change without you? | `guard.protectedFiles` | The files that you found, by name. |
-| How far can the run go? | `limits` | 3 tries for each ticket, 12 tickets, and a total number of subagents (`maxAgents`). For the total, take 3 for each expected ticket. Add the researchers, prototypes and testers, and 1 for each control build. Give the number for this idea. |
+| How far can the run go? | `limits` | 3 tries for each ticket, 12 tickets, and a total number of subagents (`maxAgents`). For the total, take 3 for each expected ticket. Add the researchers, prototypes, testers and the test check, and 1 for each control build. Give the number for this idea. |
 
 **Screen 5: text, workarounds, diagrams and the live view**
 
@@ -122,7 +124,7 @@ Write the settings to a temporary file, then run `F settings save <file>`:
 ```json
 {
   "mode": "mixed",
-  "stages": { "grilling": "docs", "research": "gaps", "abTest": true, "model": false, "review": true, "verify": true, "selfImprove": "propose" },
+  "stages": { "grilling": "docs", "research": "gaps", "abTest": true, "model": false, "review": true, "verify": true, "testCheck": false, "selfImprove": "propose" },
   "approvals": ["plan", "design"], "end": "pull-request",
   "subagents": { "build": 2, "check": 1, "research": 2, "prototype": 3, "verify": 1 },
   "limits": { "triesPerTicket": 3, "maxTickets": 12, "maxAgents": 40 },
@@ -138,7 +140,7 @@ Write the settings to a temporary file, then run `F settings save <file>`:
 }
 ```
 
-If you did not ask about the formal check, set `model` to `false`. Do the same with `watch`.
+If you did not ask about the formal check, set `model` to `false`. Do the same with `testCheck` and `watch`.
 
 `checks` and `prepare` are facts that you found, and the script runs them. Show them with the other settings, because the user must see each command that runs. Then ask one question: "Do I start with these settings?"
 

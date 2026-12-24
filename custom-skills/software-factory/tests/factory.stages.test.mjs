@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { project } from './factory.testkit.mjs'
+import { ALONE, project } from './factory.testkit.mjs'
 
 test('the approval points stop the run until the user answers', (t) => {
   const p = project(t, { approvals: ['plan', 'finish'] })
@@ -83,6 +83,37 @@ test('an incomplete run does not merge without the user, and the report names wh
   assert.match(report, /Switched off: these did not run[^]*Code review[^]*Verify and QA/)
   assert.match(report, /\*\*b\*\*: needs an API key/)
   p.no(/no active run/, 'status')
+})
+
+test('the test check lists old tests with a proof, and the run does not fail or delete a test for it', (t) => {
+  const p = project(t, { stages: { testCheck: true } })
+  const stage = (result) => ['stage', 'testCheck', '--result', result, '--evidence', 'looked at 2 tests']
+  const save = (text) => writeFileSync(p.files('tests.md'), text)
+  const top = '**Looked at:** 2 tests\n**Not looked at:** none\n\n'
+  p.plan(['a'])
+  save(`${top}No test to remove.\n`)
+  p.no(/No ticket is done/, ...stage('pass'))
+  assert.match(p.deliver('a', 'a.txt'), /Do these stages, in this order: testCheck/)
+  p.summary()
+  p.no(/Stage testCheck is on, but has no result/, 'gate')
+  p.no(/cannot fail this run/, ...stage('fail'))
+  save(top)
+  p.no(/No test to remove/, ...stage('pass'))
+  save(`${top}### 1. \`a.test.js\`: \`adds the tax\`\n**Kind:** ugly\n**Do:** wait\n`)
+  p.no(/"\*\*Kind:\*\*" with one of: tautology[^]*needs "\*\*Proof:\*\*"[^]*needs "\*\*Do:\*\* delete"/, ...stage('pass'))
+  save(`${top}### 1. \`a.test.js\`: \`adds the tax\`\n**Kind:** tautology\n**Proof:** The tax is 0 in the copy. The test still passes.\n**Do:** correct: no other test protects the tax\n`)
+  p.ok(...stage('pass'))
+  p.summary()
+  assert.match(readFileSync(p.files('report.md'), 'utf8'), /## Old tests near the change[^]*deleted none[^]*### 1\. `a\.test\.js`[^]*The tax is 0/)
+  p.ok('gate')
+})
+
+test('settings from before the test check still work, and the report says that it is off', (t) => {
+  const p = project(t)
+  p.no(/is off in this run/, 'stage', 'testCheck', '--result', 'pass', '--evidence', 'x')
+  p.summary()
+  assert.match(readFileSync(p.files('report.md'), 'utf8'), /Switched off[^]*Check of the old tests near the change/)
+  p.no(/"stages\.testCheck" must be true or false/, 'settings', 'save', p.json('bad.json', { ...ALONE, stages: { ...ALONE.stages, testCheck: 'yes' } }))
 })
 
 test('without a run, a command says what to do', (t) => {

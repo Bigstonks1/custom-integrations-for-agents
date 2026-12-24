@@ -1,6 +1,6 @@
 ---
 name: software-factory
-description: End-to-end autonomous development in this Claude Code session, from an idea to a branch, a pull request or a merge. Asks how to run (grilling, craft research, ab-test, a formal check of the design, review, verify and QA, self-improve, end point, subagents, a live view of the agents, and if the run is autonomous, manual or mixed), then plans tickets, builds them with tests in git worktrees, checks them, and reports. Can be resumed. Start with /software-factory <idea> or /software-factory resume.
+description: End-to-end autonomous development in this Claude Code session, from an idea to a branch, a pull request or a merge. Asks how to run (grilling, craft research, ab-test, a formal check of the design, review, verify and QA, a check of old tests, self-improve, end point, subagents, a live view of the agents, and if the run is autonomous, manual or mixed), then plans tickets, builds them with tests in git worktrees, checks them, and reports. Can be resumed. Start with /software-factory <idea> or /software-factory resume.
 disable-model-invocation: true
 argument-hint: "<idea or spec path> | resume | settings"
 ---
@@ -185,9 +185,10 @@ Do the stages that are on, in this order. Record each one with `F stage <name> -
    - **With a `verify-<app>` skill:** drive the real app from the run worktree with it, then follow `../qa/SKILL.md` with the target `diff`. Record with `--method skill`.
    - **With none:** start the app as its README says, and use it as a user does, with a browser or the command line. For each changed feature, try the main path, wrong input, and one feature next to it. Also try each feature that a ticket names under "Could break". Prove each bug two times. Record with `--method hand`. The report says that this proof is weaker.
    - **Then the hidden scenarios:** give a new agent the tester brief. If one fails, write a ticket that describes the wrong behaviour, and do not copy the scenario into it. After the fix, run all of them again, at most 2 rounds. Never change a scenario to make it pass. If one is wrong, record `fail`, and tell the user why.
-3. **selfImprove:** read `../self-improve/SKILL.md`, and follow "In a software-factory run".
+3. **testCheck:** an agent that built nothing looks for old tests that earn no place. Give it the "Test check brief" in `references/briefs.md`, and write its list to `.factory/runs/<run>/tests.md`. The run deletes and corrects none of them, so a finding never becomes a ticket.
+4. **selfImprove:** read `../self-improve/SKILL.md`, and follow "In a software-factory run".
 
-A problem becomes a new ticket of the kind `fix`: `F plan <file>`, then step 5. Describe the symptom in it. If a stage also found a cause, give it to the builder as an idea to test.
+A problem from `review` or `verify` becomes a new ticket of the kind `fix`: `F plan <file>`, then step 5. Describe the symptom in it. If a stage also found a cause, give it to the builder as an idea to test.
 
 Do the stage again after it. Do at most 3 rounds. Then record `fail` with what is left. If code lands after verify, check again what it can affect, and record verify again.
 
@@ -207,7 +208,7 @@ Do the stage again after it. Do at most 3 rounds. Then record `fail` with what i
    - **pull-request:** push the run branch, and open the pull request with the title and text of `pr.md`. `F finish` compares them, if `gh` can read the pull request.
    - **merged:** if there is a remote, open a pull request, wait for its checks, and merge it. Do not bypass a protection rule or a required review. If there is no remote, merge into the base in the user's checkout. If that checkout has changes, stop and ask.
 8. `F finish --result <branch, link or commit>`. It removes the run worktree, and keeps the branch.
-9. Tell the user the result, the path of `report.md`, what was off, and what is parked.
+9. Tell the user the result, the path of `report.md`, what was off, and what is parked. If `tests.md` lists a test, say how many tests it lists. Say how to continue in a new session: "Use `test-rules` on `<path of tests.md>`". The user picks the tests there.
 
 ## When to stop and ask
 

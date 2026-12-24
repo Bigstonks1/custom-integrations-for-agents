@@ -71,6 +71,7 @@ After the research stage, a subagent cannot change a brief. The script cannot se
 | `F stage research` | The craft briefs |
 | `F plan` | `spec.md` and the new tickets |
 | `F built` | Each commit message, each added comment, and each added line of Markdown |
+| `F stage testCheck` | `tests.md` |
 | `F report` | `summary.md` and `map.md` |
 | `F gate` | `pr.md`: title, sections, each ticket that is not done, and STE |
 | `F finish` | The live pull request against `pr.md`, if `gh` can read it |

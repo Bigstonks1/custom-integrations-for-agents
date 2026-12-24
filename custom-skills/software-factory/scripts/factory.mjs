@@ -39,6 +39,8 @@
 //   merge <ticket>                            merge into the run branch, and run the checks again
 //   park <ticket> --reason <text>  |  unpark <ticket> --answer <the user's words>
 //   stage model --result pass --by <checker> --evidence <text>
+//   stage testCheck --result pass|skipped --evidence <text>
+//                                             tests.md lists old tests that earn no place. The run deletes none
 //   stage grilling|abTest|review|verify|selfImprove --result pass|fail|skipped --evidence <text> [--method skill|hand]
 //   report                                    write report.md from summary.md and the recorded facts
 //   gate                                      may the run be delivered?
@@ -60,7 +62,7 @@ import { addedLines } from '../../comment-rules/check.mjs'
 import { DEPENDENCY_CHOICES, diffProblems, globMatch, GUARD, isRunNote, MATCHER, sessionsDir, TEST_FILE } from './guard.mjs'
 import { changeProblems, prProblems, prTemplate, readLivePr, samePr, textProblems, WRITING } from './writing.mjs'
 
-const SWITCHES = { grilling: 'Grilling', research: 'Craft research', abTest: 'A/B test of design questions', model: 'Formal check of the design', review: 'Code review', verify: 'Verify and QA', selfImprove: 'Self-improve' }
+const SWITCHES = { grilling: 'Grilling', research: 'Craft research', abTest: 'A/B test of design questions', model: 'Formal check of the design', review: 'Code review', verify: 'Verify and QA', testCheck: 'Check of the old tests near the change', selfImprove: 'Self-improve' }
 const GRILLING_MODES = ['off', 'plain', 'docs']
 const RESEARCH_MODES = ['off', 'gaps', 'all']
 const MAX_TOPICS = 3
@@ -99,8 +101,8 @@ function settingsProblems(s) {
   onlyKnown(guard, ['hook', 'protectedFiles', 'blockedCommands', 'newDependencies', 'workarounds'], 'guard.')
   for (const key of ['abTest', 'review', 'verify']) if (typeof stages[key] !== 'boolean') problems.push(`"stages.${key}" must be true or false.`)
   for (const [key, most] of [['triesPerTicket', 10], ['maxTickets', 100], ['maxAgents', MAX_AGENTS]]) if (!Number.isInteger(limits[key]) || limits[key] < 1 || limits[key] > most) problems.push(`"limits.${key}" must be a whole number from 1 to ${most}.`)
-  // Settings from before this stage existed do not have it, and then it is off.
-  if (stages.model !== undefined && typeof stages.model !== 'boolean') problems.push('"stages.model" must be true or false.')
+  // Settings from before these stages existed do not have them, and then they are off.
+  for (const key of ['model', 'testCheck']) if (stages[key] !== undefined && typeof stages[key] !== 'boolean') problems.push(`"stages.${key}" must be true or false.`)
   if (s.watch !== undefined && typeof s.watch !== 'boolean') problems.push('"watch" must be true or false.')
   if (s.controlBuilds !== undefined && typeof s.controlBuilds !== 'boolean') problems.push('"controlBuilds" must be true or false.')
   if (s.controlBuilds && !['gaps', 'all'].includes(stages.research)) problems.push('"controlBuilds" compares a build with and without craft rules, so "stages.research" must be on.')
@@ -226,7 +228,7 @@ function countTry(run, t, kind, by, reason) {
 
 const STAGE_ROUNDS = 3
 const failedStages = (run) => ['review', 'verify'].filter((n) => isOn(run.settings, n) && run.stages[n]?.result === 'fail')
-const openStages = (run) => ['review', 'verify', 'selfImprove'].filter((n) => isOn(run.settings, n) && !run.stages[n])
+const openStages = (run) => ['review', 'verify', 'testCheck', 'selfImprove'].filter((n) => isOn(run.settings, n) && !run.stages[n])
 
 function modelStep(run) {
   const { model } = run
@@ -820,6 +822,7 @@ function reportText(run) {
     ...(tickets.some((t) => t.look) ? ['## What the builders saw in their results', '', ...tickets.filter((t) => t.look).map((t) => `- **${t.id}**: weakest: ${t.look.weakest.replace(/\s*\n\s*/g, ' ')} Changed: ${t.look.changed.replace(/\s*\n\s*/g, ' ')}`), ''] : []),
     ...(tickets.some((t) => t.control) ? ['## Control builds', '', ...tickets.filter((t) => t.control).map((t) => `- **${t.id}**: ${{ brief: 'you picked the build with craft rules', control: '**you picked the build without craft rules**', tie: 'you saw no clear difference, so the build with craft rules stays' }[t.control.winner] ?? '**you did not compare the builds**'}. ${(t.control.picks ?? []).map((x) => `You said: "${oneLine(x.answer)}" `).join('')}${t.control.evidence ?? ''}${t.control.commit ? ` Branch \`${run.branch}-${controlName(t)}\`.` : ''}`), ''] : []),
     ...(failures.length ? ['## Failed tries', '', ...failures, ''] : []),
+    ...(stages.testCheck?.result === 'pass' ? ['## Old tests near the change', '', 'This run deleted none of them. You decide.', '', readFileSync(runDir(run, 'tests.md'), 'utf8').replace(/^# .*\n+/, '').trim(), ''] : []),
     '## Stages', '', ...(Object.keys(stages).length ? Object.entries(stages).map(([k, s]) => `- ${SWITCHES[k]}: **${s.result}**${s.method === 'hand' ? ', **by hand**: there was no `verify-<app>` skill, so this proof is weaker' : ''}. ${s.evidence}`) : ['- None recorded.']), '',
     '## Subagents', '', `- ${(run.agents ?? []).length} of at most ${settings.limits.maxAgents}: ${['build', 'control', ...AGENT_KINDS].map((k) => [k, (run.agents ?? []).filter((a) => a.kind === k).length]).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}.`, '',
     '## Guard', '',
@@ -852,6 +855,25 @@ function scenariosHash(run) {
   const file = runDir(run, 'hidden', 'scenarios.md')
   const text = existsSync(file) ? readFileSync(file, 'utf8').replaceAll('\r\n', '\n').trim() : ''
   return text ? createHash('sha256').update(text).digest('hex') : null
+}
+
+const TEST_KINDS = ['tautology', 'near-duplicate', 'implementation detail', 'glue code or a library']
+
+function requireTestList(run) {
+  const file = runDir(run, 'tests.md')
+  if (!existsSync(file)) refuse(`Write ${file} first, as "Test check brief" in references/briefs.md says. If no test is near the change, record --result skipped with that reason.`)
+  const [top, ...entries] = readFileSync(file, 'utf8').replaceAll('\r\n', '\n').split(/^### /m)
+  const field = (text, name) => text.match(new RegExp(`^\\*\\*${name}:\\*\\*[ \\t]*(\\S.*)$`, 'm'))?.[1].trim()
+  const problems = ['Looked at', 'Not looked at'].filter((name) => !field(top, name)).map((name) => `The top needs a line "**${name}:**".`)
+  if (!entries.length && !/^No test to remove\.$/m.test(top)) problems.push('List each test under "### ", or write the line "No test to remove."')
+  for (const entry of entries) {
+    const title = entry.split('\n')[0].trim()
+    if (!TEST_KINDS.includes(field(entry, 'Kind'))) problems.push(`"${title}" needs "**Kind:**" with one of: ${TEST_KINDS.join(', ')}.`)
+    if (!field(entry, 'Proof')) problems.push(`"${title}" needs "**Proof:**": what you changed in the copy, and what the test did.`)
+    if (!/^(delete|correct)\b/.test(field(entry, 'Do') ?? '')) problems.push(`"${title}" needs "**Do:** delete" or "**Do:** correct", and the reason.`)
+  }
+  if (problems.length) refuse(`tests.md is not complete:\n- ${problems.join('\n- ')}`)
+  return checkWriting(run, runTextProblems(run, 'tests.md'), 'Correct tests.md, then run this again.')
 }
 
 const wrongCode = 'The confirm code is wrong or missing. Run: settings. Show the result to the user, and use the new code after their yes.'
@@ -1373,7 +1395,11 @@ const commands = {
         run.craft = o.result === 'pass' ? run.topics.flatMap((n) => readBrief(readFileSync(briefFile(run, n), 'utf8')).rules.map(({ id, rule }) => ({ id, rule }))) : []
         if (o.result === 'pass') warning = checkWriting(run, runTextProblems(run, ...run.topics.map((n) => `craft/${n}.md`)), 'Correct the briefs, then run this again.')
       }
-      if (['review', 'verify'].includes(name) && !run.tickets.some((t) => t.state === 'done') && o.result === 'pass') refuse('No ticket is done, so this stage has nothing to look at.')
+      if (name === 'testCheck') {
+        if (o.result === 'fail') refuse('An old test cannot fail this run. List it in tests.md and record pass, or record skipped with the reason.')
+        if (o.result === 'pass') warning = requireTestList(run)
+      }
+      if (['review', 'verify', 'testCheck'].includes(name) && !run.tickets.some((t) => t.state === 'done') && o.result === 'pass') refuse('No ticket is done, so this stage has nothing to look at.')
       const rounds = o.result === 'fail' ? (run.stages[name]?.rounds ?? 0) + 1 : 0
       run.stages[name] = { result: o.result, evidence, ...(rounds ? { rounds } : {}), ...(o.method ? { method: o.method } : {}), at: now(), commit: must(root.path, 'rev-parse', run.branch) }
       return `Recorded.${warning} Next: ${nextStep(run)}`
