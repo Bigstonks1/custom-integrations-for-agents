@@ -49,7 +49,7 @@ Do not edit the old ADR to tell a story. Follow the `comment-rules` skill: no hi
 2. Put the old approach under its **Considered options**: "We did X. We stopped because Y."
 3. Delete the old ADR. Git keeps it.
 
-Also delete any ADR that does not pass the three tests.
+An old ADR that does not pass the three tests can go too. Name it and the reason, and ask the user before you delete it. In full automation, delete it, and name it in the report. Git keeps it.
 
 ## Source
 

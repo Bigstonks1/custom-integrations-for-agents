@@ -39,7 +39,7 @@ If a comment says "do not remove", "must stay in this order" or "keep in step wi
 
 ## Check a change with the script
 
-With Node 18+, run `node <this folder>/check.mjs <base branch>`. It reads only the lines that your branch adds, and new files that git does not track yet. It finds history, commented-out code, a `TODO` with no owner, and a type check that is turned off. It cannot see a comment that only repeats the code. Read the comments yourself for that.
+With Node 18+, run `node <this folder>/check.mjs <base branch>`. It reads only the lines that your branch adds, and new files that git does not track yet. It finds history, commented-out code, a `TODO` with no owner, and a check that is turned off. It accepts a `noqa` only if each code that it names is about style, for example `# noqa: E501`. It cannot see a comment that only repeats the code. Read the comments yourself for that.
 
 ## Auditing a file or diff
 

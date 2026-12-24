@@ -9,7 +9,7 @@ Write in STE (the `ste-writing` skill). Use the glossary terms. Replace each `<.
 
 **Severity:** <level>: <one-sentence reason>
 **Priority:** <level that the user confirmed>
-**Status:** open
+**Status:** <open, or "not reproduced">
 **Related:** <Links to a closed ticket or a blocking ticket. Leave this line out if there are none.>
 
 ## User story
@@ -26,7 +26,7 @@ As a <kind of user>, I want <what the user wants to do>, so that <why it matters
 
 **Actual result:** <what happened>
 
-**Reproduced:** <n> of <n> tries
+**Reproduced:** <n> of <n> tries <For "not reproduced": "seen one time, and then 0 of <n> tries".>
 
 **Evidence:** <What you saw, with short log lines.> File: `<path>`
 
@@ -103,4 +103,4 @@ Commit: `<short sha>`. <Add "With uncommitted changes." if true.> Harness: `veri
 <For example, a difference from the map, or an accessibility problem.>
 ````
 
-Remove a section if it has nothing in it. Always keep "Not tested".
+Remove a section if it has nothing in it. Always keep "Causes" and "Not tested". If there is no ticket, write "No ticket." under "Causes", without the table. A ticket that is not reproduced has the status **not proven** there.

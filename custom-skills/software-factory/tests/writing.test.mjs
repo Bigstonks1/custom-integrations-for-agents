@@ -41,6 +41,12 @@ test('comments with history, dead code or an ownerless TODO are found, and other
   assert.deepEqual(comments('notes.txt', '// TODO: later'), [])
 })
 
+test('a noqa is accepted only when each code is about style', () => {
+  const found = (line) => comments('a.py', line).length
+  for (const ok of ['x = 1  # noqa: E501', 'import a  # noqa: I001, E501']) assert.equal(found(ok), 0, ok)
+  for (const bad of ['x = 1  # noqa', 'x = 1  # noqa: F401', 'x = 1  # noqa: E501, F821', 'x = 1  # noqa E501', 'x == None  # noqa: E711']) assert.equal(found(bad), 1, bad)
+})
+
 test('a plan with text that breaks STE is refused, or only counted with "warn"', (t) => {
   const p = project(t, { writing: 'block' })
   writeFileSync(p.files('spec.md'), 'The app should find notes.')
@@ -104,6 +110,17 @@ test('the template of the project replaces the default sections', (t) => {
   p.ok('settings', 'apply', '--confirm', p.ok('settings').match(/--confirm (\w+)/)[1])
   writeFileSync(p.files('pr.md'), PR)
   p.no(/no section "summary"[^]*no section "test plan"/, 'gate')
+})
+
+test('with "warn", the gate lets a poor pull request text through, and the final report names it', (t) => {
+  const p = project(t, { writing: 'warn', end: 'pull-request' })
+  p.git(p.dir, 'remote', 'add', 'origin', 'https://example.invalid/x.git')
+  p.plan(['a'])
+  p.deliver('a', 'a.txt')
+  p.summary()
+  writeFileSync(p.files('pr.md'), '# Add search to the notes list\n\nAll done.\n')
+  assert.match(p.ok('gate'), /may be delivered[^]*WARNING[^]*no section/)
+  assert.match(readFileSync(p.files('run.json'), 'utf8'), /no section/)
 })
 
 test('a live pull request must have the checked text, and a bot can add to it', () => {

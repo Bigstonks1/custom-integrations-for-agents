@@ -30,7 +30,7 @@ It needs 3 new subagents. In a factory run, open an `other` place for each one.
 | The judge says | A new or changed rule | A removed rule |
 |---|---|---|
 | The new copy | Proven for this task | Proven for this task |
-| Both | Not proven: the old text was enough | Proven for this task: nothing got worse |
+| Both | Not proven: the old text was enough. The user decides if it stays. If nobody can answer, cancel it | Proven for this task: nothing got worse |
 | The old copy, or neither | Not proven | Not proven |
 
 One replay is one sample. If the first one fails, change the edit or cancel it. Do not repeat the same replay until it passes. The log counts each replay, and you tell the user the number.

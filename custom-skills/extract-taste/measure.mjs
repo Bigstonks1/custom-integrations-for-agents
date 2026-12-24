@@ -505,8 +505,9 @@ const CHECK = `(async () => {
   if (vars.length < 4) problems.push('Put the taste’s values in :root (--taste-ink, --taste-ground, --taste-sans, --taste-ease…), at least 4, and use them in the pieces.')
   const named = (re) => tpls.some((t) => re.test(t.dataset.name || ''))
   if (!named(/^Palette\\b/i)) problems.push('No “Palette · …” piece: a swatch for every colour in use, with hex, role and where it appears.')
-  if (!named(/^Fonts?\\b/i)) problems.push('No “Fonts · …” piece: a card per family with its weights and uses (skip only for a still without text).')
-  if (!named(/^Type scale\\b/i)) problems.push('No “Type scale · …” piece: every text style in use, labelled role · weight · size/line · tracking.')
+  const leftOut = (name) => new RegExp('^\\\\s*' + name + ':\\\\s*none\\\\b', 'im').test(header)
+  if (!named(/^Fonts?\\b/i) && !leftOut('Fonts')) problems.push('No “Fonts · …” piece: a card per family with its weights and uses (only for a still without text: write “Fonts: none” and the reason in the header).')
+  if (!named(/^Type scale\\b/i) && !leftOut('Type scale')) problems.push('No “Type scale · …” piece: every text style in use, labelled role · weight · size/line · tracking.')
   if (!named(/^Signature\\b/i)) problems.push('No “Signature · …” piece: the moment people remember from the source, drawn at full fidelity, up to 960 wide.')
   if (!named(/^Application\\b/i)) problems.push('No “Application · …” piece: the taste on an element the source does not have.')
   const kind = (t) => (/^(Layout|Signature)\\b/i.exec(t.dataset.name || '') || [''])[0].toLowerCase()
@@ -556,7 +557,7 @@ const CHECK = `(async () => {
     grounds.push(lum(getComputedStyle(host).backgroundColor))
     // large lines, to catch the same headline shown in several pieces
     for (const el of root.querySelectorAll('*')) {
-      const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').replace(/\s+/g, ' ').trim().toLowerCase()
+      const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').replace(/\\s+/g, ' ').trim().toLowerCase()
       if (own.length < 4 || parseFloat(getComputedStyle(el).fontSize) < 28) continue
       ;(big[own] ||= new Set()).add(id)
     }

@@ -138,6 +138,19 @@ test('a replay counts only if an agent without labels prefers the new copy', (t)
   assert.match(w.ok('list'), /proof replay \(4 replays\)/)
 })
 
+test('a full evaluation needs its evidence, and cannot hide a replay that failed', (t) => {
+  const w = world(t)
+  const id = w.begin('repo/notes')
+  w.write('repo/notes/SKILL.md', FIXED)
+  w.no(/--evidence/, 'commit', id, '--proof', 'full')
+  w.ok('commit', id, '--proof', 'full', '--evidence', '3 tasks, 2 runs each, the new skill won 5')
+  const second = w.begin('repo/notes')
+  w.write('repo/notes/SKILL.md', FIXED.replace('Use spaces.', 'Use spaces. Always.'))
+  w.replay(second, 'Always.')
+  w.ok(...w.verdict(second, 'neither'))
+  w.no(/has a replay/, 'commit', second, '--proof', 'full', '--evidence', 'x')
+})
+
 test('a review cannot replace a replay that did not prove the edit, unless the user says so', (t) => {
   const w = world(t)
   const id = w.begin('repo/notes')

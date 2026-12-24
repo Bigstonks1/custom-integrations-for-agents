@@ -99,7 +99,7 @@ export function qaProblems(report) {
   const section = report.replaceAll('\r\n', '\n').split(/^## /m).find((s) => s.startsWith('Causes\n'))
   if (!section) return ['The report has no section "Causes"']
   const rows = section.split('\n').filter((l) => l.startsWith('|')).slice(2).map((l) => l.split(/(?<!\\)\|/).slice(1, -1).map((c) => c.trim()))
-  if (!rows.length) return ['The section "Causes" has no row. Give each ticket one row']
+  if (!rows.length) return /^No ticket\.$/m.test(section) ? [] : ['The section "Causes" has no row. Give each ticket one row, or write "No ticket."']
   return rows.flatMap(([ticket, status, cause = '', proof = '']) => {
     if (!['proven', 'not proven'].includes(status)) return [`${ticket}: the status must be "proven" or "not proven"`]
     if (EMPTY.test(proof)) return [`${ticket}: say ${status === 'proven' ? 'what proves the cause' : 'what you tried'}`]

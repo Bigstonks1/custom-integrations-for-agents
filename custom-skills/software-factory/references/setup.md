@@ -80,7 +80,6 @@ If the end is `merged` and the mode is `autonomous`, say it in plain words: "Cod
 | How many for craft research? (only with research) | `subagents.research` | 1 for each craft that no skill covers, at most 3 |
 | How many for the prototypes? (only with ab-test) | `subagents.prototype` | 1 for each version |
 | How many for verify and QA? (only with verify) | `subagents.verify` | The number of app instances that can run side by side. 0 if only one can run. |
-
 | Do I build some tickets a second time, without the craft rules, to see if the rules help? (only with research) | `controlBuilds`, `subagents.control` | No (`false`). If yes, 1 at the same time. You pick between the two results, and nobody tells you which is which. Your reasons guide the next builders. Each one costs a second build, and its ticket waits for you. |
 
 0 means that the main session does the work. Control builds need 1 or more. Recommend none if the user cannot be there to pick. Builders and checkers cannot both be 0.
@@ -89,7 +88,7 @@ If the end is `merged` and the mode is `autonomous`, say it in plain words: "Cod
 
 | Question | Setting | Recommend |
 |---|---|---|
-| Do I add a guard hook for the time of the run? It stops an agent that leaves its ticket. | `guard.hook` | Yes. Name the file: `.claude/settings.local.json`. "No" keeps only the check of each ticket before its merge. |
+| Do I add a guard hook for the time of the run? It stops an agent that leaves its ticket. | `guard.hook` | Yes. Name the file: `.claude/settings.local.json`. "No" keeps only the check of each ticket before its merge. Then nothing blocks a force-push or a skipped git hook. |
 | A ticket needs a new package. What do I do? | `guard.newDependencies` | `ask`: I ask you, and park the ticket if you are away / `allow` / `block` |
 | Which files must a ticket not change without you? | `guard.protectedFiles` | The files that you found, by name. |
 | How far can the run go? | `limits` | 3 tries for each ticket, 12 tickets, and a total number of subagents (`maxAgents`). For the total, take 3 for each expected ticket. Add the researchers, prototypes and testers, and 1 for each control build. Give the number for this idea. |
@@ -105,7 +104,12 @@ If the end is `merged` and the mode is `autonomous`, say it in plain words: "Cod
 
 Name what the rules cover: the spec, tickets, commit messages, code comments, Markdown and the pull request. Recommend `warn` if the project writes its docs in a language other than English. If the project has its own style for commits, the builders follow it, and the length of the title still counts.
 
-These are fixed, and no setting removes them. Tell the user: `.claude/`, `.factory/` and `.env` are protected. A deleted or skipped test stops a ticket. A fix needs a proven cause. Nobody skips git hooks or forces a push. If the user names a command that must never run, put it in `guard.blockedCommands`.
+Tell the user what is fixed:
+
+- **With and without the guard hook:** `.claude/`, `.factory/` and `.env` are protected. A deleted or skipped test stops a ticket. A fix needs a proven cause.
+- **Only with the guard hook:** nobody skips git hooks or forces a push. If the user answered "No" to the hook, say it before the start: "Nothing blocks a force-push or a skipped git hook. The agents only have the instruction not to do it."
+
+If the user names a command that must never run, put it in `guard.blockedCommands`.
 
 [`guard.md`](guard.md) says what the guard does and what it cannot do.
 

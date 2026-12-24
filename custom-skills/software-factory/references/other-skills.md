@@ -25,8 +25,12 @@ A skill with `disable-model-invocation: true` cannot be started with the Skill t
 | `qa` | Make or update the feature map | If there is a map, update only the rows of the change. If there is none, use the `features/` files, and write in the report that there is no map. |
 | `qa` | Where tickets go, priorities, and a yes to send | Write a proven bug as a factory ticket of the kind `fix`. Give the cause from the QA report to its builder as an idea to test. Do not send it to a tracker. Critical, high and medium bugs in the change get a ticket now. Put the others in `summary.md`. |
 | `qa` | "Is this behaviour correct?" | Use `spec.md`. If it does not say, choose, and put the question in `summary.md`. |
+| `qa` | A ticket for a failure that did not happen again | Put it in `summary.md`, with the number of tries. It is not a factory ticket, because a `fix` needs a proven cause. |
+| `test-rules` | If an expensive test is worth it | `autonomous`: the builder writes the test. `mixed` and `manual`: the builder stops and returns the cost, and you ask the user. |
+| `ui-skills-root` | A yes to the public registry | `autonomous`: no question, and only for what no installed skill covers. `mixed` and `manual`: ask the user. |
+| `domain-modeling` | A yes to delete an old ADR | `autonomous`: delete it on the run branch, and name it in `summary.md`. `mixed` and `manual`: ask the user. |
 | `domain-modeling` | A yes to an ADR | Write it on the run branch if a choice is hard to undo. Name it in `summary.md`. |
 | `visualize-work` | Which world, and what it shows | Ask the user in the setup, before `F start`. If the project has a world, do not ask. |
 | `self-improve` | Approval and proof | See "In a software-factory run" in its file |
 
-If a skill in this table is not installed, do the stage without it, and say so in the evidence of the stage.
+`factory.mjs` cannot start without `craft-research`, `root-cause`, `comment-rules` and `ste-writing`. If one of them is missing, stop, and ask the user to install it. If another skill in this table is not installed, do the stage without it, and say so in the evidence of the stage.

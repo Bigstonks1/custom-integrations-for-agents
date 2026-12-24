@@ -215,6 +215,8 @@ After the setup, stop only for:
 
 - A point that the user decides (see [Mode](#mode)), and the pick between two builds.
 - A design that still breaks a rule of the model after 3 corrections. Only the user can accept it.
+- An expensive test for a bug, if the mode is not `autonomous`. See `test-rules` in `references/other-skills.md`.
+- A merge of an incomplete run into the base. This one also waits in an `autonomous` run.
 - A blocker that stops all the tickets that are left. One blocked ticket is parked.
 - A step that cannot be undone, and that the setup did not name: delete data, change production, send a message to a person, pay, publish a package, force-push, or make a secret public.
 
@@ -251,6 +253,6 @@ If the user changes how the run works, save the new settings, show them, and run
 
 ## Sources
 
-- Matt Pocock: `implement-spec`, `to-tickets` and `software-factory` skills (github.com/mattpocock/skills at commit `6634aff`, MIT), for thin tickets with blockers, one new agent and one worktree for each ticket, the run branch, and a limit on each loop. His `software-factory` designs a system on servers. This one runs in your session.
+- Matt Pocock: `implement-spec`, `to-tickets` and `software-factory` skills (github.com/mattpocock/skills at commit `688f28b`, MIT), for thin tickets with blockers, one new agent and one worktree for each ticket, the run branch, and a limit on each loop. His `software-factory` designs a system on servers. This one runs in your session.
 - Lauren Tan: pstack `autopilot-full` and `autonomous-run` playbooks (github.com/cursor/plugins at commit `48669ee`, MIT), for checks by agents that did not write the code, checks for one commit, work that a new agent can continue, and when to stop.
 - Rewritten in our own words. The script, the setup, the switches, the approvals, the 3 tries and the report are ours.

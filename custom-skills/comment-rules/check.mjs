@@ -14,10 +14,13 @@ const HASH = /(\.(bash|ex|exs|pl|ps1|py|r|rb|sh|tf|toml|ya?ml)|(^|\/)(Dockerfile
 const DASH = /\.(lua|sql)$/i
 
 const HAS_OWNER = /#\d+|\b[A-Z][A-Z0-9]+-\d+\b|https?:\/\/|\b(TODO|FIXME|HACK|XXX)\s*\([^)]+\)/
+// Codes of flake8 and ruff for space, line length, line breaks, import order, quotes and commas.
+const STYLE_CODE = /^(E[1235]\d+|W[1235]\d+|I\d+|Q\d+|COM\d+)$/
+const turnsOffRealCheck = (t) => /^noqa\b/i.test(t) && !(/^noqa:/i.test(t) && (t.match(/\b[A-Z]+\d+\b/g) ?? ['']).every((c) => STYLE_CODE.test(c)))
 const RULES = [
   [(t) => /\b(TODO|FIXME|HACK|XXX)\b/.test(t) && !HAS_OWNER.test(t), 'a TODO with no owner or ticket'],
   [(t) => /\bfix(ed|es) (a|an|the|this) (\w+ )?(bug|issue|crash|error)\b|\bfixed in (#|v?\d)|\b(we|it|this|that|they|there|code) used to\b|\bused to (be|have)\b|\bv\d+ (broke|had|used|did)\b|\bchanged from\b|\bafter the (bug|outage|incident)\b|\bwas (changed|renamed|moved) (from|to|because)\b/i.test(t), 'history: put it in the commit message'],
-  [(t) => /@ts-(ignore|nocheck)\b|^type:\s*ignore|^noqa\b/.test(t), 'a check that is turned off: correct the code'],
+  [(t) => /@ts-(ignore|nocheck)\b|^type:\s*ignore/.test(t) || turnsOffRealCheck(t), 'a check that is turned off: correct the code'],
 ]
 const HINTS = [
   [/\b(previously|no longer|workaround|temporary|for now)\b/i, 'history or a workaround?'],

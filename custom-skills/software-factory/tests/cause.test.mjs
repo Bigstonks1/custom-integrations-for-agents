@@ -90,6 +90,8 @@ test('a qa report says for each ticket if its cause is proven', () => {
   const report = (...rows) => `# QA\n\n## Causes\n| Ticket | Status | Cause | Proof |\n|---|---|---|---|\n${rows.join('\n')}\n\n## Not tested\nNone.\n`
   assert.deepEqual(qaProblems(report('| 1 | proven | `a.js:4` drops the error | A log shows the error at line 4 |', '| 2 | not proven | | Read the source of the cart |')), [])
   assert.equal(qaProblems(report('| 1 | proven | the cart | It is probably the cart |', '| 2 | not proven | | |', '| 3 | likely | | x |')).length, 4)
+  assert.deepEqual(qaProblems('# QA\n\n## Causes\nNo ticket.\n\n## Not tested\nNone.\n'), [])
+  assert.equal(qaProblems('# QA\n\n## Causes\n\n## Not tested\nNone.\n').length, 1)
 })
 
 test('a fix needs a note, a test that fails on the old code, and a cause check by another agent', (t) => {

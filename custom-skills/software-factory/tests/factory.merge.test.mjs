@@ -40,6 +40,31 @@ test('two good tickets that break together: the second merge is undone and count
   assert.equal(existsSync(join(p.tree('run'), 'left')), true)
 })
 
+test('a session that stopped in a merge: a failed check then really undoes the merge', (t) => {
+  const p = project(t)
+  p.plan(['a'], ['b'])
+  p.build('a', 'left')
+  p.build('b', 'right')
+  for (const id of ['a', 'b']) { p.ok('test', id); p.ok('check', id, '--by', 'carol', '--pass', '--evidence', 'x') }
+  p.ok('merge', 'a')
+  p.git(p.tree('run'), 'merge', '-q', '--no-ff', '-m', 'Merge b', p.git(p.tree('b'), 'rev-parse', 'HEAD'))
+  assert.match(p.ok('merge', 'b'), /merge is undone[^]*try 1 of 3/)
+  assert.equal(existsSync(join(p.tree('run'), 'right')), false)
+  assert.equal(existsSync(join(p.tree('run'), 'left')), true)
+})
+
+test('a merge below later commits is not called undone', (t) => {
+  const p = project(t)
+  p.plan(['a'], ['b'])
+  p.build('a', 'left')
+  p.build('b', 'right')
+  for (const id of ['a', 'b']) { p.ok('test', id); p.ok('check', id, '--by', 'carol', '--pass', '--evidence', 'x') }
+  p.ok('merge', 'a')
+  p.git(p.tree('run'), 'merge', '-q', '--no-ff', '-m', 'Merge b', p.git(p.tree('b'), 'rev-parse', 'HEAD'))
+  p.git(p.tree('run'), 'commit', '-q', '--allow-empty', '-m', 'later')
+  p.no(/NOTHING is undone/, 'merge', 'b')
+})
+
 test('a merge conflict goes back to a builder and costs no try', (t) => {
   const p = project(t)
   p.plan(['a'], ['b'])

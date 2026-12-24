@@ -14,4 +14,4 @@ Use the `grilling` skill. Read it in full, and follow it.
 
 ## Source
 
-Matt Pocock: `grill-me` skill (github.com/mattpocock/skills at commit `0cf239c`, MIT).
+Matt Pocock: `grill-me` skill (github.com/mattpocock/skills at commit `688f28b`, MIT).

@@ -70,7 +70,7 @@ Mock only at system boundaries: external APIs, time, randomness, and the file sy
 
 ## TDD loop for a bug fix
 
-Use it when the request asks for a test, or the bug has a cheap, obvious test path. Skip it when the only test would need broad harness setup, brittle mocks, slow infrastructure or production-only state. Then use the nearest real check (a script, a reproduction command, browser automation) and say so.
+Use it when the request asks for a test, or the bug has a cheap, obvious test path. If only production state shows the bug, no test can catch it: use the nearest real check (a script, a reproduction command, browser automation) and say so.
 
 1. State the intended behavior, the current behavior and the smallest reproduction. Prove the cause first (the `root-cause` skill).
 2. Pick the narrowest existing test layer for that code path.
@@ -79,7 +79,13 @@ Use it when the request asks for a test, or the bug has a cheap, obvious test pa
 5. Make the smallest production change that removes the cause, not only the symptom.
 6. Run it again, then the nearby tests.
 
-For new features: agree the interface ("seams") with the user first, then do one vertical slice at a time, red then green. Do not write all tests first.
+### An expensive test
+
+The only test that can catch the bug needs a broad setup, many fakes or slow infrastructure. Say what it costs to write and to run. Then ask the user: write it, or prove the fix with the nearest real check. In full automation, write it.
+
+### New features
+
+Agree the interface ("seams") with the user first, then do one vertical slice at a time, red then green. Do not write all tests first.
 
 Never change a test only to match a wrong implementation. Never weaken an assertion unless the required behavior changed, and say why.
 

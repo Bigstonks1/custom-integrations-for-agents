@@ -82,13 +82,14 @@ For each edit:
    ```
    S commit <id> --proof replay
    S commit <id> --proof review --evidence "<what you saw>"
+   S commit <id> --proof full --evidence "<the tasks, the runs and the results>"
    ```
 
-   For a project check, use `--proof full` with the evidence. For a replay, the script uses the verdict. It refuses the commit if the new copy did not win, or if the edit changed after the replay.
+   Use `--proof full` for a project check, and for an evaluation with `skill-creator`. If you made your own replay with more tasks, use `--proof replay`. For a replay, the script uses the verdict. It refuses the commit if the new copy did not win, or if the edit changed after the replay.
 
-   **The old text states something false, but the replay ended with "both":** a good agent worked around it. Show the user the result. If they keep the edit, use `--proof review` with `--answer "<their words>"`. Without the user, cancel it and save it as a proposal.
+   **A new or changed rule, but the replay ended with "both":** the old text was enough for this task. Show the user the result, and ask: keep the edit, or drop it? If they keep it, use `--proof review --evidence "<what you saw>" --answer "<their words>"`. If nobody can answer, cancel it. If the old text states something false, also save the edit as a proposal, because a good agent only worked around it.
 
-   Then, if the `upkeep` skill is installed, run `node <upkeep folder>/upkeep.mjs check <skill>`. Correct what it shows as broken. It also names the related skills: read their rules on the same subject. If one disagrees with your edit, show the user both sentences and ask.
+   Then, if the `upkeep` skill is installed, run `node <upkeep folder>/upkeep.mjs check <skill>`. For a skill of a project, add `--skills <project>/.claude/skills`. Correct what it shows as broken. It also names the related skills: read their rules on the same subject. If one disagrees with your edit, show the user both sentences and ask.
 
    With `copy: source`, this also updates the installed copy. If that copy has its own changes, the script stops. Show the difference, and ask before you use `--sync overwrite` or `--sync skip`.
 
@@ -129,5 +130,5 @@ Copy the skill folder to `~/.claude/self-improve/edits/<date>-<skill>/` before e
 
 - Nous Research: Hermes agent, `background_review.py` and the curator docs (github.com/NousResearch/hermes-agent at commit `c080d349`, MIT), for the review of a session, the preference for the skill that was in use, what not to save, and the log with undo and archive.
 - Lauren Tan: pstack `reflect`, `correct` and the `eval` playbook (github.com/cursor/plugins at commit `48669ee`, MIT), for the filter, checks before prose, and a test that the tested agent does not know about.
-- Matt Pocock: `retro` skill (github.com/mattpocock/skills at commit `6634aff`, MIT), for the rule that a mistake with a fixed pattern gets a check.
+- Matt Pocock: `retro` skill (github.com/mattpocock/skills at commit `688f28b`, MIT), for the rule that a mistake with a fixed pattern gets a check.
 - Rewritten in our own words. The script, the setup, the source and installed copies, the replay without labels, the prune and the read-only background review are ours.

@@ -737,7 +737,7 @@ const label = (s) => [
   `Subagents: ${Object.entries(s.subagents).map(([k, v]) => `${k} ${v}`).join(', ')}`,
   `Limits: ${s.limits.triesPerTicket} tries for each ticket, ${s.limits.maxTickets} tickets, ${s.limits.maxAgents} subagents in total`,
   `Control builds (a second build without craft rules): ${s.controlBuilds ? 'on' : 'off'}`,
-  `Guard hook on each tool call: ${s.guard.hook ? 'on' : 'off (only the check before each merge)'}`,
+  `Guard hook on each tool call: ${s.guard.hook ? 'on' : 'off (only the check before each merge. NOTHING blocks a force-push or a skipped git hook)'}`,
   `Protected files: ${s.guard.protectedFiles.join(', ') || 'only the fixed ones'}`,
   `Blocked commands: ${s.guard.blockedCommands.join(' ; ') || 'only the fixed ones'}`,
   `New dependencies: ${s.guard.newDependencies}`,
@@ -1285,7 +1285,10 @@ const commands = {
       const tree = runTree(run)
       const dirty = must(tree, 'status', '--porcelain', '--untracked-files=no')
       if (dirty) refuse(`The run worktree has changes that are not committed. Commit or remove them first:\n${dirty}`)
-      const before = must(tree, 'rev-parse', 'HEAD')
+      // If a session stopped in this step, the last commit is already the merge of this ticket.
+      const [head, first, second] = must(tree, 'rev-list', '--parents', '-n', '1', 'HEAD').split(' ')
+      const before = second === t.commit ? first : head
+      const below = before === head && git(tree, 'merge-base', '--is-ancestor', t.commit, head).ok
       const merged = git(tree, 'merge', '--no-ff', '-m', `Merge ${id}: ${t.title}`, t.commit)
       if (!merged.ok) {
         git(tree, 'merge', '--abort')
@@ -1295,6 +1298,7 @@ const commands = {
         })
       }
       const result = runCommands(tree, projectChecks(run), runDir(run, 'logs', `${id}-merged.log`))
+      if (!result.ok && below) refuse(`The checks fail, and the commit of "${id}" is in the run branch below later commits. NOTHING is undone. Undo its merge with git revert, or correct the run branch with a new ticket.\n${result.tail}`)
       if (!result.ok) must(tree, 'reset', '--hard', before)
       return change((fresh) => {
         const f = ticketOf(fresh, id)
@@ -1390,11 +1394,12 @@ const commands = {
     // The guard hook lets a delivery through only for this commit.
     if (!problems.length) change((fresh) => { fresh.gate = { commit: must(root.path, 'rev-parse', fresh.branch), at: now() } })
     if (problems.length) refuse(`Do not deliver yet:\n- ${problems.join('\n- ')}`)
+    const warning = needsPr(run) ? change((fresh) => checkWriting(fresh, pullRequestProblems(fresh), '')) : ''
     const failed = failedStages(run)
     const draft = [...(run.tickets.some((t) => t.state !== 'done') ? ['a ticket is not done'] : []), ...failed.map((n) => `${n} failed`)].join(' and ')
     const text = `Use line 1 of ${runDir(run, 'pr.md')} as the title, without "# ", and the other lines as the text.`
     const how = { branch: `Nothing to push. Run: finish --result ${run.branch}`, 'pull-request': `Push ${run.branch} and open a pull request${draft ? ` as a DRAFT, because ${draft}` : ''}. ${text} Then run: finish --result <link>`, merged: `Merge ${run.branch} into ${run.base}.${needsPr(run) ? ` For the pull request: ${text}` : ''} Then run: finish --result <link or merge commit>` }
-    return `The run may be delivered.${failed.length ? ` But ${failed.join(' and ')} failed: tell the user first.` : ''} ${how[run.settings.end]}`
+    return `The run may be delivered.${failed.length ? ` But ${failed.join(' and ')} failed: tell the user first.` : ''} ${how[run.settings.end]}${warning}`
   },
 
   finish(_, o) {

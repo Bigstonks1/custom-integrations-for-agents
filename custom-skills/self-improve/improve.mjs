@@ -271,7 +271,7 @@ function verdict(id, { by, pick, evidence }) {
   if (empty.length) refuse(`There is no result in ${empty.map((n) => replayDir(e, n, 'result')).join(' and ')}. The judge needs both.`)
   Object.assign(r, { by: by.trim(), pick, evidence: evidence.trim() })
   saveEdit(e)
-  const other = pick === 'both' ? 'Both are correct. So the replay does not show that the new rule helps.' : pick === 'neither' ? 'Neither is correct. So the edit does not solve the problem.' : 'The old copy did better.'
+  const other = pick === 'both' ? 'Both are correct. So the replay does not show that the new rule helps. Ask the user if the edit stays. If yes: commit with --proof review --evidence <text> --answer <their words>.' : pick === 'neither' ? 'Neither is correct. So the edit does not solve the problem.' : 'The old copy did better.'
   return `Copy ${r.newCopy} is the new one. ${replayPassed(e, r) ? `${pick === 'both' ? 'Both are correct, so nothing got worse without the rule' : 'It did better'}. Next: commit ${id} --proof replay` : `${other} Run: cancel ${id}. Or change the edit, and replay it again. The log counts each replay.`}`
 }
 
@@ -299,7 +299,7 @@ function commit(id, { proof, evidence, sync, answer }) {
   if (e.items.every((i) => fingerprint(i.path) === i.before)) refuse(`Edit ${id} changed nothing. Make the change, or run: cancel ${id}`)
   if (proof && !['replay', 'review', 'full'].includes(proof)) refuse('Use --proof replay, review or full.')
   if (e.behaviour && !proof) refuse('This edit changes behaviour. Ask the user how to prove it, do that, then add --proof replay|review|full --evidence <what you saw>.')
-  if (proof === 'review') evidence = reviewEvidence(e, evidence, answer)
+  if (proof === 'review' || (proof === 'full' && e.items[0].type !== 'checks')) evidence = reviewEvidence(e, evidence, answer)
   else if (proof && e.items[0].type === 'checks') requireText(evidence, '--evidence <how the check failed on the mistake and passed on the correct code>')
   else if (proof) evidence = [replayEvidence(e), evidence?.trim()].filter(Boolean).join(' ')
   if (e.prune && e.items.reduce((n, item, i) => n + bytes(item.path) - bytes(editDir(id, `before-${i}`)), 0) >= 0) refuse(`Edit ${id} is a prune, but the text did not get shorter. Remove text, or use a normal edit.`)

@@ -7,7 +7,7 @@ description: Find and prove the cause of a bug before you fix it, and fix the ca
 
 The **cause** is the first place where the code did something wrong, or did not handle a state that it must handle. The **symptom** is where you saw it. Fix the cause. A change that only hides the symptom is a **workaround**.
 
-For a failure whose message names the exact mistake (a typo, a missing import), do steps 1, 5 and 6 only.
+For a failure whose message names the exact mistake (a typo, a missing import), skip steps 2 and 3. Correct the mistake, and do steps 5 and 6.
 
 ## 1. Reproduce it
 
@@ -60,7 +60,7 @@ Use one only for a state that can correctly exist, and name that state.
 
 Then:
 
-1. Write the test first, at a place that runs the real path of the bug. See it fail for the right reason (the `test-rules` skill).
+1. Write the test first, at a place that runs the real path of the bug. See it fail for the right reason (the `test-rules` skill). If the only possible test is expensive, follow [An expensive test](../test-rules/SKILL.md#an-expensive-test) first.
 2. Make the smallest change that removes the cause. Add nothing that "can also help".
 3. Search for the same fault in other places. Correct each one, or report it.
 4. Ask what the bug already damaged: saved data, sent messages, wrong totals. A fix in the code does not repair them. Repair them if the task includes it. If not, report them, because the user can still see the symptom.

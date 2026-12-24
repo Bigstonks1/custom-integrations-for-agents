@@ -176,7 +176,9 @@ state, a dialog. A cover → a ticket, a tote, a gig poster. A photo → another
 
 A website: Palette, Fonts, Type scale, Signature, Button, two or three other elements, Motion if
 it moves beyond its states, Application. An image: Palette, Fonts if it has lettering, Type scale
-if more than one style, Signature, two or three of its marks, Application: 6–9 pieces. Light and
+if more than one style, Signature, two or three of its marks, Application: 6–9 pieces. If you leave out Fonts or Type scale,
+write the reason below `Avoid:` in the header: `Fonts: none, no lettering` or `Type scale: none, one
+style`. Without that line, `check` asks for the piece. Light and
 dark modes, or a page that switches to dark bands: the palette shows both, and at least one
 element sits on the dark ground the way the source sets it.
 
@@ -237,10 +239,19 @@ check it against the rules instead, one by one.
 
 ## 6. Open and report
 
-`open taste/<slug>/index.html` (`xdg-open` on Linux, `start` on Windows). Reply in under 12 lines:
+Ask the user how to open the canvas, with the `asking-the-user` skill:
+
+- **With comments:** a small server on this machine opens the page. A comment on the page reaches you,
+  and the next version answers it. Follow "Page" and "Listen" of
+  [refine-taste](../refine-taste/SKILL.md).
+- **As a plain file:** no server runs, and the user says in the chat what is wrong. Run
+  `open taste/<slug>/index.html` (`xdg-open` on Linux, `start` on Windows). Comments on this page
+  reach nobody, so say that "refine the taste in taste/<slug>" opens the page where they work.
+
+If nobody can answer, do not start the server. Give the path. Reply in under 12 lines:
 the path, the Feels line, the palette in a line, the fonts, the other pieces, font swaps, what was
 read by eye or could not be captured, and the next step: "refine the taste in taste/<slug>" brings
-it closer to the source on its own; comment on the canvas to steer it.
+it closer to the source on its own, and opens the page that takes comments.
 
 If the repo has a `CLAUDE.md` or `AGENTS.md` without a line about `taste/`, offer (don't write
 unasked) to add: `Before UI work, read the canvas in taste/<slug>: its :root values, header rules
