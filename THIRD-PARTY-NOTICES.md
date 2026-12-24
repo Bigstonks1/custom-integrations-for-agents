@@ -98,7 +98,7 @@ SOFTWARE.
 
 Source: github.com/NousResearch/hermes-agent
 
-Used in: self-improve.
+Used in: self-improve, upkeep.
 
 ```
 MIT License

@@ -107,6 +107,7 @@ Let agents work alone, inside your limits.
 |---|---|
 | [software-factory](custom-skills/software-factory/SKILL.md) | `/software-factory <idea>`. From an idea to a branch, a pull request or a merge. Autonomous, manual or mixed. Uses craft-research, ab-test, qa and self-improve, and can prove a risky design with statechart before the build. Needs the scripts of craft-research, root-cause, ste-writing and comment-rules. A settings file and an optional guard hook keep the agents inside your limits. Script: Node 18+, git |
 | [self-improve](custom-skills/self-improve/SKILL.md) | `/self-improve`. Finds lessons in a session and edits skills or project checks, with a log, undo and redo. Proves an edit with a replay that another agent judges without labels. `prune` finds rules that no longer help. Optional hook. Script: Node 18+ |
+| [upkeep](custom-skills/upkeep/SKILL.md) | `/upkeep`. Checks that the skills and CLAUDE.md agree with each other, are up to date, and still do what you want. Asks you about real situations, and fixes only what you approve. Edits through self-improve. Script: Node 18+ |
 
 ## Check and test
 

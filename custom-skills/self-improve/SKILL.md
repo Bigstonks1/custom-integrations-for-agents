@@ -88,6 +88,8 @@ For each edit:
 
    **The old text states something false, but the replay ended with "both":** a good agent worked around it. Show the user the result. If they keep the edit, use `--proof review` with `--answer "<their words>"`. Without the user, cancel it and save it as a proposal.
 
+   Then, if the `upkeep` skill is installed, run `node <upkeep folder>/upkeep.mjs check <skill>`. Correct what it shows as broken. It also names the related skills: read their rules on the same subject. If one disagrees with your edit, show the user both sentences and ask.
+
    With `copy: source`, this also updates the installed copy. If that copy has its own changes, the script stops. Show the difference, and ask before you use `--sync overwrite` or `--sync skip`.
 
 A skill is never deleted. If one must go, ask, then run `S archive <path> --why "<reason>" --approved "<words>"`. `S undo` puts it back.
@@ -97,6 +99,8 @@ A skill is never deleted. If one must go, ask, then run `S archive <path> --why 
 For each edit, give the ID, the file, the lesson, the proof with its result, and the undo command. Then name the lessons that wait for the user, and each area that needs `/improve-codebase-architecture`. Edits in a source repo are not committed: say which files changed, and let the user commit.
 
 If `S list` shows more than 10 edits since the last prune, offer `/self-improve prune`. This skill adds rules faster than it removes them.
+
+If the `upkeep` check says to suggest `/upkeep`, do that. It finds rules that disagree or are out of date, and asks if the skills still do what the user wants. Only the user starts it.
 
 ## Pending
 

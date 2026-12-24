@@ -1,29 +1,15 @@
 // Finds what goes out of date in this repo: dead links, and skills that the README does not show. Node 18+, no packages.
 //
 //   node scripts/check-skills.mjs [repo folder]
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-
-const FENCE = /^(`{3,}|~{3,}).*?^\1/gms
-const markdown = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-  if (e.name === 'node_modules' || e.name.startsWith('.')) return []
-  const path = join(dir, e.name)
-  return e.isDirectory() ? markdown(path) : e.name.endsWith('.md') ? [path] : []
-})
-
-// A path in a code block is an example. A path with <...> or * is a pattern.
-function linkedPaths(text) {
-  const prose = text.replace(FENCE, '')
-  const links = [...prose.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]).filter((l) => !/^([a-z]+:|#)/i.test(l))
-  const names = [...prose.matchAll(/`((?:\.\.\/[\w-]+|references)\/[\w./-]+\.\w+)`/g)].map((m) => m[1])
-  return [...links, ...names].map((l) => l.split('#')[0]).filter((l) => !/[<>*]/.test(l))
-}
+import { linkProblems, skillNames } from '../custom-skills/upkeep/upkeep.mjs'
 
 export function repoProblems(repo) {
   const skillsDir = join(repo, 'custom-skills')
   const problems = []
-  const skills = readdirSync(skillsDir).filter((d) => existsSync(join(skillsDir, d, 'SKILL.md')))
+  const skills = skillNames(skillsDir)
   const readme = readFileSync(join(repo, 'README.md'), 'utf8')
   const rows = new Map([...readme.matchAll(/^\| \[([\w-]+)\]\(custom-skills\/([\w-]+)\/SKILL\.md\)(.*)$/gm)].map((m) => [m[2], { label: m[1], rest: m[3] }]))
 
@@ -41,20 +27,7 @@ export function repoProblems(repo) {
     }
   }
 
-  // A script path in a skill starts at that skill's folder, or at the named skill's folder.
-  for (const file of [...markdown(skillsDir), join(repo, 'README.md')]) {
-    const text = readFileSync(file, 'utf8')
-    const at = relative(repo, file).replaceAll('\\', '/')
-    for (const link of linkedPaths(text)) {
-      const target = resolve(dirname(file), link)
-      const fromSkill = at.startsWith('custom-skills/') ? resolve(skillsDir, at.split('/')[1], link) : target
-      if (!existsSync(target) && !existsSync(fromSkill)) problems.push(`${at}: ${link} does not exist.`)
-    }
-    for (const [, folder, path] of text.matchAll(/<(this|skills|[\w-]+) folder>\/([\w./-]+\.\w+)/g)) {
-      const base = folder === 'skills' ? skillsDir : folder === 'this' ? join(skillsDir, at.split('/')[1]) : join(skillsDir, folder)
-      if (existsSync(base) && !existsSync(join(base, path))) problems.push(`${at}: <${folder} folder>/${path} does not exist.`)
-    }
-  }
+  problems.push(...linkProblems(skillsDir, { extra: [join(repo, 'README.md')], label: (f) => relative(repo, f).replaceAll('\\', '/') }))
   return [...new Set(problems)]
 }
 

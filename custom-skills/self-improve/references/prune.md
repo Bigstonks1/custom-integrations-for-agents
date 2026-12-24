@@ -16,16 +16,14 @@ A candidate needs one of these signs, with its proof:
 |---|---|
 | **Covered:** a check stops the same mistake | Make the mistake in a temporary copy, and see the check fail |
 | **Double:** two places say the same thing | Both sentences, and the place that must stay |
-| **Conflict:** two rules cannot both be followed | Both sentences, and a case where they disagree |
-| **Old:** it names a file, tool, option or step that is gone | The search that finds nothing, or the docs that say so |
 | **No effect:** an agent does it without the rule | A replay, in step 4 |
 | **Not used:** no session started the skill | The line of `S usage`. This is a weak sign alone. |
 
-For a conflict, do not choose the winner. The user says which rule is right.
+Two rules that disagree, and facts that are no longer true, belong to `/upkeep`. If you see one, name it in the report, and do not correct it here.
 
 Leave these alone:
 
-- Safety rules, the limits that the user set, and what they said about their taste. A conflict is the only reason to ask about one.
+- Safety rules, the limits that the user set, and what they said about their taste.
 - A rule that an edit in `S list` added for a real mistake, if no check covers it now.
 - The "Sources" section, licences, and skills that belong to a plugin or are synced.
 
