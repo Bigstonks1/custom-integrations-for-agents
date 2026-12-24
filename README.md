@@ -62,8 +62,10 @@ Find good examples, and compare versions.
 |---|---|
 | [craft-research](custom-skills/craft-research/SKILL.md) | Finds what good work looks like in a craft (charts, interfaces, text, music) before the build. Writes a brief of rules with a source and a check, and a way to look at the result. Scripts: Node 18+ |
 | [venue-research](custom-skills/venue-research/SKILL.md) | Finds papers from peer-reviewed venues first |
-| [extract-taste](custom-skills/extract-taste/SKILL.md) | Turns a site, image, video or app into a canvas of its style in real code. Looks on Awwwards if you name no source. Script: Node 18+ and Chromium |
+| [extract-taste](custom-skills/extract-taste/SKILL.md) | Turns a site, image, video or app into a canvas of its style in real code. Looks on Awwwards if you name no source. Can record a site that moves, on desktop or phone, and list what moved. Script: Node 18+ and Chromium |
 | [refine-taste](custom-skills/refine-taste/SKILL.md) | Brings an `extract-taste` canvas closer to its source, one version at a time. You can comment on the canvas in the browser. Uses a server on your machine only. Script: Node 18+ |
+| [recreate](custom-skills/recreate/SKILL.md) | `/recreate <url>`. Rebuilds a page, a section or an element, and scores the rebuild against the source. You choose how much, or `auto`. Uses extract-taste and capture-3d. Script: Node 18+ and Chromium |
+| [capture-3d](custom-skills/capture-3d/SKILL.md) | `/capture-3d <url>`. Reads the camera, lights, materials and motion of a live Three.js scene, and can rebuild it. You choose how much, or `auto`. Uses extract-taste. Script: Node 18+ and Chromium |
 | [ab-test](custom-skills/ab-test/SKILL.md) | Compares versions of a UI or a logic design: references, prototypes, your pick, then the real build |
 | [ui-skills-root](custom-skills/ui-skills-root/SKILL.md) | Picks a UI skill from the ui-skills.com registry |
 
@@ -111,9 +113,10 @@ Let agents work alone, inside your limits.
 ```sh
 npm run check   # dead links, and skills that this file does not show
 npm test        # the same check, then all tests
+node scripts/run-tests.mjs recreate   # only the test files with this word in their path
 ```
 
-The tests use temporary folders. They do not start Claude, and they do not change `~/.claude`. They take about two minutes on Windows.
+The tests use temporary folders. They do not start Claude, and they do not change `~/.claude`. They take about three minutes on Windows. Tests that open a browser run one file at a time, and are skipped if there is no Chromium.
 
 ## Licence
 

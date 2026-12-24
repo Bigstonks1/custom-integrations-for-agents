@@ -1,6 +1,6 @@
 // Run with: node --test custom-skills/self-improve/improve.test.mjs
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
@@ -270,6 +270,19 @@ test('the background review applies safe edits with a log, and leaves the rest f
   assert.match(seen.prompt, /s1\.jsonl/)
   assert.equal(w.run(['on-session-end'], { ...end(w, 's2'), env: { ...env, SELF_IMPROVE_CHILD: '1' } }).ok, true)
   assert.doesNotMatch(w.ok('pending'), /s2/)
+})
+
+test('the background review keeps its result while another process reads the session', async (t) => {
+  const w = world(t, { hook: 'background', approval: 'ask', unattended: 'propose' })
+  const file = w.write('state/sessions/s1.json', JSON.stringify({ session: 's1', transcript: w.write('t/s1.jsonl', 'x'), cwd: w.path('project'), endedAt: '2026-01-01', proposals: [], applied: [] }))
+  const env = fakeClaude(w, JSON.stringify([{ path: w.path('repo/notes/SKILL.md'), why: 'spaces', behaviour: true, old: 'Use tabs.', new: 'Use spaces.' }]))
+  const reader = spawn(process.execPath, ['-e', `const { readFileSync } = require('fs'); for (;;) try { readFileSync(${JSON.stringify(file)}) } catch {}`])
+  t.after(() => reader.kill())
+  await sleep(500)
+  for (let i = 0; i < 10; i++) {
+    const r = w.run(['review-session', 's1'], { env })
+    assert.ok(r.ok, r.text)
+  }
 })
 
 test('with approve-each, the background review only proposes', (t) => {

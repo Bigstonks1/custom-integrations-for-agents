@@ -56,6 +56,43 @@ If nobody can answer, for example in an autonomous run, pick the best fit and sa
 | **Code you have** | Read the values from the files: they beat any measurement. |
 | **App, PDF, deck, object** | Screenshots or pages as images. An object gives colour, material and proportion; carry them into surfaces, palette and type. |
 
+### If the page moves
+
+Run `M motion <url> <tmp>/motion` in these cases:
+
+- `site` prints a warning that its screens may miss most of the page.
+- A screen is blank, shows an intro, or shows only one part of the page.
+- The site is known for its motion. Most Awwwards sites are.
+
+Add `--phone` to record the phone layout with swipes.
+
+It opens the page in your Chrome, waits for the intro, scrolls to the end, and points at each kind of
+button and link. It opens menus and tabs that say what they are. If the page waits behind a button such as
+"Enter" or "Skip", it clicks that button. While it clicks, it blocks each request that sends data or leaves the page.
+It takes 30 to 70 seconds and writes:
+
+| File | Use |
+| --- | --- |
+| `sheet.jpg` | Look at this first: the most different frames, with their times. |
+| `recording.webm` | The recording, for the user. |
+| `frames/` | Single frames, to measure as images. |
+| `motion.md` | The **motion list**: trigger, what moves, change, duration, delay, easing, stagger. Then the hover changes, what opened, and where the picture moved. |
+
+Before you build a Motion or Signature piece, write its row of the motion list. Take the values from
+`motion.md`. If the picture is a canvas or a video, the script knows only where and when it moved, and that is
+**inferred**: read the rest from the frames. For a 3D scene, tell the user that `/capture-3d <url>` reads its camera,
+lights and materials. "Nothing found" does not mean that nothing moves. Read the scroll line at the top of
+`motion.md`: it says if a part of the page was not reached.
+
+### Label each value
+
+- **measured:** the browser or the file reported it.
+- **inferred:** you read it from pictures or from positions over time. Write `≈` before it.
+- **suggested:** the source does not show it, and you chose it.
+
+In the header of the canvas, label each value that is not measured. Never show an inferred or suggested
+value as measured.
+
 From pixels to CSS: divide by the image's scale (a 2880 px capture of a 1440 px page is 2×). Font
 size ≈ cap height ÷ 0.7 for most sans faces (÷ 0.66 for wide ones); line height = baseline to
 baseline. When the digest warns that the first screen is canvas, video or WebGL, measure those
@@ -119,7 +156,7 @@ medium. A poster has no buttons; a site has no brush strokes it doesn't show.
 - **Interface** (site, app): its elements with their states side by side (rest, hover, press,
   focus, selected, disabled): buttons and links, pills, inputs, a card, a list row, tabs, toggles,
   icons, a menu. Corners and depth as one piece of small tiles. **Motion**: each signature
-  movement you saw on the page, as a small demo that loops; CSS that never runs there is not
+  movement in the motion list, as a small demo that loops; CSS that never runs there is not
   motion, and a hover already shown in an element's states needs no piece of its own.
 - **Image** (cover, poster, photo, painting, print): its marks: the shapes and line, the
   lettering, the grain or paper, the crop and how a picture sits in the frame. No states, no
@@ -240,4 +277,4 @@ The canvas is light grey; for a dark source set, in `<head>`:
 
 ---
 
-Copied from `extract-taste` by Julien Thibeaut (github.com/ibelick/skills at commit `301548b`, MIT). Change: the "Pick the source" part is ours.
+Copied from `extract-taste` by Julien Thibeaut (github.com/ibelick/skills at commit `301548b`, MIT). Changes: the "Pick the source", "If the page moves" and "Label each value" parts, `motion.mjs`, `webm.mjs`, and the longer wait for intros in `measure.mjs` are ours. The motion list and the labels follow ideas from awwwards-skills (github.com/INSANE0777/awwwards-skills, MIT); no code is copied.

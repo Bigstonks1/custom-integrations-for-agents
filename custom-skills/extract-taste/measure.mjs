@@ -1,6 +1,7 @@
 // Measures a source so the taste canvas is built from numbers, not guesses. Node 18+, and Chrome, Chromium, Edge or Brave.
 //
 //   node measure.mjs site  <url> <dir>                 screenshots, hover states and a style digest
+//   node measure.mjs motion <url> <dir> [--phone]      a recording of the live page, and a list of what moved
 //   node measure.mjs image <file> <dir>                palette with shares, and grid.png to read sizes off
 //   node measure.mjs grid  <file> <out.png>            the image with a labelled pixel grid
 //   node measure.mjs crop  <file> x,y,w,h <out.png> [--zoom 4]   a region enlarged, grid in source pixels
@@ -13,7 +14,8 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, extname, join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { motion, startFrames, waitForPage } from './motion.mjs'
 
 // Any Chromium works: CHROME_PATH, then the usual installs on macOS, Linux and Windows, then
 // the copies Playwright and Puppeteer download.
@@ -49,6 +51,7 @@ async function withPage(fn) {
   const output = browser.stdio[4]
   const pending = new Map()
   const waiters = new Map()
+  const listeners = new Map()
   const errors = []
   let id = 0
   let buf = []
@@ -62,6 +65,7 @@ async function withPage(fn) {
       if (msg.method === 'Runtime.exceptionThrown') errors.push(String(msg.params?.exceptionDetails?.exception?.description ?? msg.params?.exceptionDetails?.text).split('\n')[0])
       if (msg.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(msg.params?.type)) errors.push((msg.params.args ?? []).map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 300))
       if (msg.method) {
+        listeners.get(msg.method)?.(msg.params)
         const w = waiters.get(msg.method)
         if (w) {
           waiters.delete(msg.method)
@@ -89,7 +93,17 @@ async function withPage(fn) {
     session = (await raw('Target.attachToTarget', { targetId, flatten: true })).sessionId
     await send('Page.enable')
     await send('Runtime.enable')
-    return await fn(send, events, errors)
+    const on = (method, f) => listeners.set(method, f)
+    // A blank page of our own, to read pictures in without touching the source's page
+    const openTool = async () => {
+      // A file page, not about:blank: Chrome encodes video only for pages that it trusts
+      const blank = join(profile, 'blank.html')
+      writeFileSync(blank, '<!doctype html><title>tool</title>')
+      const own = await raw('Target.createTarget', { url: pathToFileURL(blank).href, background: true })
+      const s = (await raw('Target.attachToTarget', { targetId: own.targetId, flatten: true })).sessionId
+      return (code) => evaluate((method, params) => raw(method, params, s), code)
+    }
+    return await fn(send, events, errors, { on, openTool })
   } finally {
     browser.kill()
     await new Promise((r) => setTimeout(r, 300))
@@ -100,7 +114,11 @@ async function withPage(fn) {
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-const timeout =(p, ms) => Promise.race([p, sleep(ms).then(() => undefined)])
+// The timer is cleared, or it keeps the program open after the work is done
+const timeout = (p, ms) => {
+  let timer
+  return Promise.race([p, new Promise((ok) => (timer = setTimeout(ok, ms)))]).finally(() => clearTimeout(timer))
+}
 
 async function go(send, events, url) {
   const loaded = events('Page.loadEventFired')
@@ -360,10 +378,12 @@ async function pick(file, points) {
 
 async function site(url, out) {
   mkdirSync(out, { recursive: true })
-  await withPage(async (send, events) => {
+  await withPage(async (send, events, _errors, { on, openTool }) => {
+    const tool = await openTool()
+    const frames = await startFrames(send, on, { width: 320 })
     await viewport(send, 1440, 900)
     await go(send, events, url)
-    await sleep(2500)
+    const wait = await waitForPage(tool, frames)
     const consent = await evaluate(send, CONSENT)
     if (consent) {
       await sleep(800)
@@ -384,8 +404,9 @@ async function site(url, out) {
     writeFileSync(join(out, 'digest.md'), md)
 
     await viewport(send, 390, 844, true, 2)
+    frames.last = null
     await go(send, events, url)
-    await sleep(2500)
+    await waitForPage(tool, frames)
     const mh = await evaluate(send, SETTLE)
     for (let i = 0; i < Math.min(2, Math.ceil(mh / 844)); i++) {
       const f = join(out, `phone-${i + 1}.png`)
@@ -397,6 +418,8 @@ async function site(url, out) {
     if (hovers.length) console.log('\nHover, before and after (element · its transition):\n' + hovers.join('\n'))
     console.log(`\nScreens (${height}px desktop page; ${slices} slices of 900px${height > slices * 900 ? ', rest not captured' : ''}):\n` + files.join('\n'))
     console.log(`Digest: ${join(out, 'digest.json')}`)
+    const why = [wait.how !== 'settled' && `after ${(wait.ms / 1000).toFixed(1)} s the page was ${wait.how}`, height <= 1000 && 'it is one screen tall', digest.drawn >= 15 && 'canvas or video fills much of it'].filter(Boolean)
+    if (why.length) console.log(`\n⚠ These screens may miss most of the page: ${why.join('; ')}. Run: node measure.mjs motion <url> <dir>`)
   })
 }
 
@@ -602,13 +625,17 @@ async function check(file, out) {
   if (failed) process.exitCode = 1
 }
 
+// Other skills use the same browser code
+export { CONSENT, SETTLE, evaluate, go, screenshot, sleep, viewport, withPage }
+
 const [cmd, a, b, ...rest] = process.argv.slice(2)
 const flag = (n, d) => {
   const i = rest.indexOf('--' + n)
   return i >= 0 ? Number(rest[i + 1]) : d
 }
-try {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) try {
   if (cmd === 'site' && a && b) await site(a, resolve(b))
+  else if (cmd === 'motion' && a && b) await motion({ withPage, viewport, go, evaluate, consent: CONSENT }, a, resolve(b), { phone: rest.includes('--phone') })
   else if (cmd === 'image' && a && b) await image(resolve(a), resolve(b))
   else if (cmd === 'grid' && a && b) await gridImage(resolve(a), resolve(b))
   else if (cmd === 'crop' && a && b && rest[0] && !rest[0].startsWith('--')) await crop(resolve(a), b, resolve(rest[0]), flag('zoom', 4))
@@ -616,7 +643,7 @@ try {
   else if (cmd === 'check' && a) await check(a, resolve(b ?? join(tmpdir(), 'taste-check')))
   else if (cmd === 'shot' && a && b) await shot(a, resolve(b), flag('w', 1440), flag('h', 900), rest.includes('--full'))
   else {
-    console.log('node measure.mjs site <url> <dir> | image <file> <dir> | grid <file> <out.png> | crop <file> x,y,w,h <out.png> [--zoom 4] | pick <file> x,y [x,y …] | check <index.html> [<dir>] | shot <url|file[?query]> <out.png> [--w 1440] [--h 900] [--full]')
+    console.log('node measure.mjs site <url> <dir> | motion <url> <dir> [--phone] | image <file> <dir> | grid <file> <out.png> | crop <file> x,y,w,h <out.png> [--zoom 4] | pick <file> x,y [x,y …] | check <index.html> [<dir>] | shot <url|file[?query]> <out.png> [--w 1440] [--h 900] [--full]')
     process.exit(cmd ? 1 : 0)
   }
 } catch (e) {

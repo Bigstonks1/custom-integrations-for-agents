@@ -284,10 +284,22 @@ function readJson(path) {
   }
 }
 
+// Windows refuses to replace a file while another process reads it, so try again for up to one second
+function replaceFile(from, to) {
+  for (let left = 40; ; left--) {
+    try {
+      return renameSync(from, to)
+    } catch (e) {
+      if (!left || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25)
+    }
+  }
+}
+
 function writeJson(path, value) {
   const temporary = `${path}.${process.pid}.tmp`
   writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`)
-  renameSync(temporary, path)
+  replaceFile(temporary, path)
 }
 
 function ignoreRuns() {
