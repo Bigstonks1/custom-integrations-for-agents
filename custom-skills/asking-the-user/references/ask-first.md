@@ -5,8 +5,8 @@ An agent can forget a sentence. `ask-first.mjs` makes Claude Code itself ask the
 | Command | The user is there | Full automation |
 |---|---|---|
 | Force-push, or delete a remote branch | Asks | Asks |
-| Skip the git hooks | Asks | Asks |
-| Delete a file in `docs/adr/` | Asks | Runs |
+| Skip the git hooks, also with `HUSKY=0` | Asks | Asks |
+| Delete a file in `docs/adr/`, or move it to a different folder | Asks | Runs |
 | Use the `ui-skills` registry | Asks | Runs |
 
 If nobody can answer the question, Claude Code denies the command, and the agent reads the reason.
@@ -29,5 +29,6 @@ To remove it, delete this entry. It needs Node 18 or newer.
 ## What it cannot do
 
 - It reads the command as text. A command inside a script, or in the quotes of `bash -c`, can pass.
+- It does not see a delete of a folder above `docs`, for example `rm -rf .`.
 - It reads only the shell. It does not see an edit that makes a decision record empty.
 - If the script fails, the command continues with the normal permission rules.

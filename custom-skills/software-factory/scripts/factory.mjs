@@ -739,7 +739,7 @@ const label = (s) => [
   `Subagents: ${Object.entries(s.subagents).map(([k, v]) => `${k} ${v}`).join(', ')}`,
   `Limits: ${s.limits.triesPerTicket} tries for each ticket, ${s.limits.maxTickets} tickets, ${s.limits.maxAgents} subagents in total`,
   `Control builds (a second build without craft rules): ${s.controlBuilds ? 'on' : 'off'}`,
-  `Guard hook on each tool call: ${s.guard.hook ? 'on' : 'off (only the check before each merge. NOTHING blocks a force-push or a skipped git hook)'}`,
+  `Guard hook on each tool call: ${s.guard.hook ? 'on' : 'off (only the check before each merge. Without the ask-first hook, NOTHING blocks a force-push or a skipped git hook)'}`,
   `Protected files: ${s.guard.protectedFiles.join(', ') || 'only the fixed ones'}`,
   `Blocked commands: ${s.guard.blockedCommands.join(' ; ') || 'only the fixed ones'}`,
   `New dependencies: ${s.guard.newDependencies}`,

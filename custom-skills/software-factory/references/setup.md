@@ -46,7 +46,6 @@ Each screen is one `AskUserQuestion` call. If a screen has more than four questi
 | Formal check: do I prove the design on a small model before I build? Ask only if the facts show a risky state. | `model` | Name the risky state, and one thing that must never happen, such as "a user pays two times". **Yes** (`true`): a tool tries each order of events, and finds the ones that break a rule. Name the download, if `F model tools` named one. **No** (`false`): only tests look for it. Recommend "yes" if an error costs money or data. Say that it checks the design and not the code: tests connect the two. |
 | Review: does a second agent review the code of each ticket? | `review` | "No" keeps the tests and the acceptance check. |
 | Verify and QA: do I drive the real app and try to break it? | `verify` | Name the `verify-<app>` skill, or say that there is none. |
-
 | Test check: do I look for old tests that prove nothing? Ask only if the project has tests. | `testCheck` | Name the number of tests, and the folder. **Yes** (`true`): at the end, an agent looks at the tests near the change. It breaks the code in a copy, and lists each test that does not notice. The run deletes none, and you decide later / **No** (`false`). Recommend "yes" if the project has many tests that agents wrote. |
 
 **If the mode is `mixed`,** ask two more questions, each with more than one answer. What the user does not pick, you decide alone. Leave out a point whose stage is off.
@@ -90,7 +89,7 @@ If the end is `merged` and the mode is `autonomous`, say it in plain words: "Cod
 
 | Question | Setting | Recommend |
 |---|---|---|
-| Do I add a guard hook for the time of the run? It stops an agent that leaves its ticket. | `guard.hook` | Yes. Name the file: `.claude/settings.local.json`. "No" keeps only the check of each ticket before its merge. Then nothing blocks a force-push or a skipped git hook. |
+| Do I add a guard hook for the time of the run? It stops an agent that leaves its ticket. | `guard.hook` | Yes. Name the file: `.claude/settings.local.json`. "No" keeps only the check of each ticket before its merge. Then only the `ask-first` hook of `asking-the-user` stops a force-push or a skipped git hook, if it is installed. |
 | A ticket needs a new package. What do I do? | `guard.newDependencies` | `ask`: I ask you, and park the ticket if you are away / `allow` / `block` |
 | Which files must a ticket not change without you? | `guard.protectedFiles` | The files that you found, by name. |
 | How far can the run go? | `limits` | 3 tries for each ticket, 12 tickets, and a total number of subagents (`maxAgents`). For the total, take 3 for each expected ticket. Add the researchers, prototypes, testers and the test check, and 1 for each control build. Give the number for this idea. |
@@ -109,7 +108,7 @@ Name what the rules cover: the spec, tickets, commit messages, code comments, Ma
 Tell the user what is fixed:
 
 - **With and without the guard hook:** `.claude/`, `.factory/` and `.env` are protected. A deleted or skipped test stops a ticket. A fix needs a proven cause.
-- **Only with the guard hook:** nobody skips git hooks or forces a push. If the user answered "No" to the hook, say it before the start: "Nothing blocks a force-push or a skipped git hook. The agents only have the instruction not to do it."
+- **Only with the guard hook:** nobody skips git hooks or forces a push. If the user answered "No" to the hook, look for `ask-first.mjs` in the `PreToolUse` hooks of the user. If it is there, say: "The `ask-first` hook still stops a force-push or a skipped git hook." If it is not there, say it before the start: "Nothing blocks a force-push or a skipped git hook. The agents only have the instruction not to do it."
 
 If the user names a command that must never run, put it in `guard.blockedCommands`.
 

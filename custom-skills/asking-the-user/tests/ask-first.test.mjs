@@ -18,10 +18,36 @@ test('it asks before a command that the user wants to decide', () => {
   ]) assert.ok(reasonToAsk(c, false), c)
 })
 
+test('it finds the command behind a prefix, in a group, and in a substitution', () => {
+  for (const c of [
+    '(git push -f)', '{ git push -f; }', 'if true; then git push -f; fi', 'echo $(git push -f)', 'git push origin $(git branch --show-current) -f',
+    'time git push -f', 'GIT_TRACE=1 git push -f', 'git add . & git push -f', "echo don't\ngit push -f\necho can't", 'git push origin :old',
+    'HUSKY=0 git commit -m x', 'export HUSKY=0', "$env:HUSKY = '0'; git commit -m x", 'env npx ui-skills add x',
+  ]) assert.ok(reasonToAsk(c, false), c)
+})
+
+test('it finds each way to lose a decision record', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ask first '))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  mkdirSync(join(dir, 'docs', 'adr'), { recursive: true })
+  mkdirSync(join(dir, 'site', 'docs'), { recursive: true })
+  for (const c of [
+    'cd docs/adr && rm 1.md', 'cd docs; rm -r adr', 'rm -rf docs', 'rm -rf docs/*', 'sudo rm docs/adr/1.md', 'git -C . rm docs/adr/1.md', 'git clean -fdx docs/adr',
+    'mv docs/adr/1.md /tmp', 'git mv docs/adr/1.md old.md', 'find docs/adr -name "*.md" -delete', 'find docs -name "*.md" -exec rm {} \\;',
+    'Get-ChildItem docs/adr | Remove-Item', 'Get-ChildItem docs\\adr | ForEach-Object { Remove-Item $_ }', 'ls docs/adr/* | xargs rm',
+  ]) assert.ok(reasonToAsk(c, false, dir), c)
+  assert.ok(reasonToAsk('rm 1.md', false, join(dir, 'docs', 'adr')), 'the session is in the folder')
+  for (const c of [
+    'rm docs/adr-old.txt', 'rm -rf site/docs', 'mv new.md docs/adr/2.md', 'git mv docs/adr/1.md docs/adr/2.md', 'git clean -n docs/adr', 'find docs/adr -name "*.md"',
+    'cat docs/adr/1.md | grep x; rm notes.md', 'cd docs/adr && cd ../.. && rm notes.md', 'cd docs && rm guide.md',
+  ]) assert.equal(reasonToAsk(c, false, dir), null, c)
+})
+
 test('it does not ask about normal work, or about words in a text', () => {
   for (const c of [
     'git push origin feature', 'git commit -m "do not use git push --force or --no-verify"', 'git commit --amend', 'cat docs/adr/0002-old.md',
-    'rm build/out.js', 'grep -rn "npx ui-skills" .', 'npm view ui-skills version', 'npx eslint .', undefined,
+    'rm build/out.js', 'git commit -m "fix (git push -f); then && git push -f now"', 'git push origin feature 2>&1 | tail -3', 'HUSKY=0 npm ci',
+    'git push origin HEAD:refs/heads/x', 'grep -rn "npx ui-skills" .', 'npm view ui-skills version', 'npx eslint .', undefined,
   ]) assert.equal(reasonToAsk(c, false), null, c)
 })
 
