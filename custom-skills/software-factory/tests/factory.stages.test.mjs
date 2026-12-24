@@ -19,6 +19,30 @@ test('the approval points stop the run until the user answers', (t) => {
   p.ok('finish', '--result', 'factory/r1')
 })
 
+test('after a failed verify, the next step is a fix ticket and a new verify, for at most 3 rounds', (t) => {
+  const p = project(t, { stages: { verify: true }, subagents: { build: 1, check: 1, verify: 0 } })
+  p.plan(['a'], ['b'])
+  p.deliver('a', 'a.txt')
+  p.ok('park', 'b', '--reason', 'later')
+  const fail = ['stage', 'verify', '--result', 'fail', '--method', 'hand', '--evidence', 'the note is lost']
+  assert.match(p.ok(...fail), /verify failed\. Write a ticket of the kind "fix"/)
+  p.git(p.tree('run'), 'commit', '-q', '--allow-empty', '-m', 'x')
+  assert.match(p.ok('status'), /changed after verify failed\. Do this stage again/)
+  assert.match(p.ok(...fail), /Write a ticket of the kind "fix"/)
+  assert.match(p.ok(...fail), /Next: Write summary\.md/)
+  p.summary()
+  assert.match(p.ok('gate'), /But verify failed: tell the user first/)
+})
+
+test('a feature with no test is named to the checker and in the report', (t) => {
+  const p = project(t)
+  p.plan(['a'], ['b'])
+  assert.match(p.build('a', 'a.txt'), /adds or changes no test/)
+  assert.doesNotMatch(p.build('b', 'b.test.mjs', 'eve'), /adds or changes no test/)
+  p.summary()
+  assert.match(readFileSync(p.files('report.md'), 'utf8'), /## Tickets with no new test\n\n- \*\*a\*\*: not checked\n\n/)
+})
+
 test('a stage that is on must have a result, and verify must match the delivered commit', (t) => {
   const p = project(t, { stages: { verify: true }, subagents: { build: 1, check: 1, verify: 0 } })
   p.plan(['a'])

@@ -5,13 +5,14 @@
 //
 // It cannot judge if the cause is true. A different agent must do that.
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { addedLines } from '../comment-rules/check.mjs'
+import { addedLines, changesSince } from '../comment-rules/check.mjs'
 
 const FIELDS = ['Symptom', 'Reproduce', 'Seen', 'Cause', 'Proof', 'Ruled out', 'Fix', 'Same fault', 'Damage', 'Guards', 'Test']
-const GUESS = /\b(probably|maybe|perhaps|possibly|presumably|likely|i think|i guess|not sure|seems to|might|could be)\b/i
-const PLACE = /`([^`\s]+?):(\d+)(?:-\d+)?`/
+const GUESS = /\b(probably|maybe|perhaps|possibly|presumably|likely|i think|i guess|i believe|unproven|not proven|not sure|seems to|might|could be)\b/i
+const PLACE = /`([^`\s]+?):(\d+)(?:-\d+|:\d+)?`/
 const EMPTY = /^(none|n\/a|unknown|todo|tbd|\?|-)?\.?$/i
 
 const SIGNS = [
@@ -69,9 +70,27 @@ export function noteProblems(text, signs = []) {
     if (guess) problems.push(`"${name}" says "${guess[0]}", so the cause is not proven. Test the prediction`)
   }
   if (fields.Cause && !place && !/^outside:\s*\S/i.test(fields.Cause)) problems.push('"Cause" names no place. Write `<file>:<line>`, or start with "outside:" for code that you cannot change')
+  if (fields.Proof && !EMPTY.test(fields.Proof) && !/\b(if|when)\b/i.test(fields.Proof)) problems.push('"Proof" has no prediction. Write: If <the cause is true>, then <prediction>. I saw <result>')
   if (fields.Fix && !/^(cause|workaround):\s*\S/i.test(fields.Fix)) problems.push('"Fix" must start with "cause:" or "workaround:"')
   if (/^outside:/i.test(fields.Cause ?? '') && /^cause:/i.test(fields.Fix ?? '')) problems.push('The cause is outside, so the fix is a "workaround:"')
   for (const s of signs) if (!fields.Guards?.includes(s.path)) problems.push(`${s.path}:${s.line} adds ${s.what}. Remove it, or name the file in "Guards" with the correct state that it handles`)
+  return problems
+}
+
+// Finds a place or a test that does not exist. `linesOf` returns the largest number of lines that a file has, now or
+// before the fix, or null if there is no such file. `isFile` says if a file exists now.
+export function placeProblems(text, linesOf, isFile) {
+  const { fields, place, noTest } = readNote(text)
+  const problems = []
+  if (place) {
+    const lines = linesOf(place.path)
+    if (lines === null) problems.push(`"Cause" names ${place.path}, which does not exist. Use the path from the project folder`)
+    else if (place.line < 1 || place.line > lines) problems.push(`"Cause" names line ${place.line} of ${place.path}, which has ${lines} lines`)
+  }
+  if (fields.Test && !noTest && !EMPTY.test(fields.Test)) {
+    const named = [...fields.Test.matchAll(/`([^`]+)`/g)].map((m) => m[1].replace(/(:\d+)+$/, ''))
+    if (!named.some(isFile)) problems.push('"Test" names no file that exists. Write its path from the project folder in backticks, or "none:" and the reason')
+  }
   return problems
 }
 
@@ -100,11 +119,19 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   else {
     let signs = []
     if (second) {
-      const r = spawnSync('git', ['-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-color', '--src-prefix=a/', '--dst-prefix=b/', '-U0', '--merge-base', second], { encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024 })
-      if (r.status !== 0) { console.error(r.stderr || 'git did not start.'); process.exit(2) }
-      signs = hidingSigns(addedLines(r.stdout))
+      try { signs = hidingSigns(addedLines(changesSince(second))) } catch (e) { console.error(e.message); process.exit(2) }
     }
-    problems = noteProblems(text, signs)
+    const git = (...args) => { const r = spawnSync('git', args, { encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024 }); return r.status === 0 ? r.stdout : null }
+    const top = git('rev-parse', '--show-toplevel')?.trim() ?? '.'
+    const at = (path) => resolve(top, path)
+    const isFile = (path) => existsSync(at(path))
+    // The fix can move or delete the faulty line, so the old versions count too
+    const old = ['HEAD', ...(second ? [git('merge-base', 'HEAD', second)?.trim()] : [])].filter(Boolean)
+    const linesOf = (path) => {
+      const versions = [isFile(path) ? readFileSync(at(path), 'utf8') : null, ...old.map((rev) => git('show', `${rev}:${path.replaceAll('\\', '/')}`))].filter((v) => v !== null)
+      return versions.length ? Math.max(...versions.map((v) => v.replace(/\n$/, '').split('\n').length)) : null
+    }
+    problems = [...noteProblems(text, signs), ...placeProblems(text, linesOf, isFile)]
   }
   console.log(problems.length ? problems.join('\n') : 'The note is complete. A different agent must check if it is true.')
   if (problems.length) process.exitCode = 1

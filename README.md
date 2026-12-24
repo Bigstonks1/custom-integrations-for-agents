@@ -35,6 +35,14 @@ tests/                  tests of scripts/
 
 The skill folders are flat on purpose. Skills point to each other by path, and Claude Code looks for `skills/<name>/SKILL.md`. The groups are only in this file.
 
+### One rule, one home
+
+- **A rule lives in the skill that owns its topic.** Another skill links to the section. For example, `capture-3d` links to [When to stop](custom-skills/recreate/SKILL.md#when-to-stop) in `recreate`. There is no folder for shared rules.
+- **A difference stands beside the link.** Write "Here, the target is 90". Do not change the home for one skill. A skill that needs a different rule, and not only a different value, keeps its own.
+- **A short safety rule is repeated on purpose**, because an agent can skip a link. `custom-skills/upkeep/repeats.json` lists each repeat that you want to keep, with the reason.
+
+`npm run check` stops if two skills have the same sentence of 11 words or more, or if a link names a section that is gone. It changes nothing: you pick one home, or add the sentence to the list. `/upkeep` also shows sentences that are almost the same, and asks you about each one.
+
 ## Skills
 
 A note that starts with a command is for a skill that only you can start. Claude can start the others when they fit.
@@ -108,12 +116,12 @@ Let agents work alone, inside your limits.
 |---|---|
 | [software-factory](custom-skills/software-factory/SKILL.md) | `/software-factory <idea>`. From an idea to a branch, a pull request or a merge. Autonomous, manual or mixed. Uses craft-research, ab-test, qa and self-improve, can prove a risky design with statechart before the build, and can show its agents live with visualize-work. Needs the scripts of craft-research, root-cause, ste-writing and comment-rules. A settings file and an optional guard hook keep the agents inside your limits. Script: Node 18+, git |
 | [self-improve](custom-skills/self-improve/SKILL.md) | `/self-improve`. Finds lessons in a session and edits skills or project checks, with a log, undo and redo. Proves an edit with a replay that another agent judges without labels. `prune` finds rules that no longer help. Optional hook. Script: Node 18+ |
-| [upkeep](custom-skills/upkeep/SKILL.md) | `/upkeep`. Checks that the skills and CLAUDE.md agree with each other, are up to date, and still do what you want. Asks you about real situations, and fixes only what you approve. Edits through self-improve. Script: Node 18+ |
+| [upkeep](custom-skills/upkeep/SKILL.md) | `/upkeep`. Checks that the skills and CLAUDE.md agree with each other, are up to date, and still do what you want. Finds rules that two skills repeat. Asks you about real situations, and fixes only what you approve. Edits through self-improve. Script: Node 18+ |
 
 ## Check and test
 
 ```sh
-npm run check   # dead links, and skills that this file does not show
+npm run check   # dead links and sections, repeated rules, and skills that this file does not show
 npm test        # the same check, then all tests
 node scripts/run-tests.mjs recreate   # only the test files with this word in their path
 ```

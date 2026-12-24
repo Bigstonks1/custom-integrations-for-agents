@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { colourScore, gridOf, layoutScore, motionScore, typeScore, weakPlaces } from '../score.mjs'
+import { colourScore, faceLike, gridOf, layoutScore, motionScore, typeScore, weakPlaces } from '../score.mjs'
 
 const script = join(dirname(fileURLToPath(import.meta.url)), '..', 'score.mjs')
 const line = (x, y, w, h) => ({ lines: [[x, y, w, h]] })
@@ -34,6 +34,15 @@ test('type: the same styles give 1, and a wrong headline is the worst difference
   assert.equal(worst[0].s.size, 96)
 })
 
+test('type: a font with other letters lowers the score, and a near one lowers it less', () => {
+  const page = (face) => [{ ...words(16, 400, 800), stack: face, face }]
+  const [source, near, other] = ['99990000', '99900000', '00009999']
+  assert.equal(faceLike(source, source), 1)
+  const score = (face) => typeScore(page(source), page(face)).score
+  assert.ok(score(near) > score(other) && score(other) <= 0.75, `near ${score(near)}, other ${score(other)}`)
+  assert.equal(typeScore(page(source), page(other)).worst.length, 1)
+})
+
 test('colour: a missing accent is named', () => {
   const a = [{ share: 0.9, c: [255, 255, 255] }, { share: 0.1, c: [255, 0, 0] }]
   assert.equal(colourScore(a, a).score, 1)
@@ -55,6 +64,7 @@ writeFileSync(join(dir, 'c.html'), '<!doctype html><style>body{margin:0;backgrou
 // Its last part is dark until it is fully in view
 writeFileSync(join(dir, 'late.html'), '<!doctype html><style>body{margin:0}div{height:2500px}footer{height:1000px;background:#000}</style><div></div><footer><p>Words at the end</p></footer><script>addEventListener("scroll", () => { document.querySelector("footer").style.background = scrollY + innerHeight >= 3480 ? "#ff0000" : "#000" })</script>')
 writeFileSync(join(dir, 'red.html'), '<!doctype html><style>body{margin:0}footer{height:1000px;background:#f00}</style><footer><p>Words at the end</p></footer>')
+writeFileSync(join(dir, 'font.html'), PAGE(96, '#2040ff', 'body{font-family:monospace}'))
 const from = (source, build, out, ...flags) => new Promise((done) => {
   const child = spawn(process.execPath, [script, pathToFileURL(join(dir, source)).href, join(dir, build), join(dir, out), ...flags])
   let stderr = ''
@@ -63,7 +73,7 @@ const from = (source, build, out, ...flags) => new Promise((done) => {
   child.on('close', (status) => done({ status, stderr, ...(status ? {} : JSON.parse(readFileSync(join(dir, out, 'score.json'), 'utf8'))) }))
 })
 const run = (build, out, ...flags) => from('a.html', build, out, ...flags)
-const started = { same: run('a.html', 'same', '--same-content'), near: run('b.html', 'near', '--sizes', '1440'), far: run('c.html', 'far', '--sizes', '1440'), part: run('b.html', 'part', '--sizes', '1440', '--source-part', '.none'), late: from('late.html', 'red.html', 'late', '--sizes', '1440', '--source-part', 'footer', '--build-part', 'footer') }
+const started = { font: run('font.html', 'font', '--sizes', '1440'), same: run('a.html', 'same', '--same-content'), near: run('b.html', 'near', '--sizes', '1440'), far: run('c.html', 'far', '--sizes', '1440'), part: run('b.html', 'part', '--sizes', '1440', '--source-part', '.none'), late: from('late.html', 'red.html', 'late', '--sizes', '1440', '--source-part', 'footer', '--build-part', 'footer') }
 
 test('a page gets 100 against itself, less against a changed copy, and little against a different page', async (t) => {
   const [same, near, far] = await Promise.all([started.same, started.near, started.far])
@@ -74,6 +84,14 @@ test('a page gets 100 against itself, less against a changed copy, and little ag
   assert.ok(far.score < 40, `far ${far.score}`)
   assert.ok(near.differences.some((d) => /96px, weight 600/.test(d)), near.differences.join('\n'))
   assert.ok(near.differences.some((d) => /colour ≈#[12].[34].f. covers \d+%/.test(d)), near.differences.join('\n'))
+})
+
+test('a build in a different font is not a match, and the font is named', async (t) => {
+  const r = await started.font
+  if (/No Chrome, Chromium/.test(r.stderr)) return t.skip('no Chromium on this machine')
+  assert.equal(r.status, 0, r.stderr)
+  assert.ok(r.parts.type < 80, `type ${r.parts.type}`)
+  assert.ok(r.differences.some((d) => /sans-serif in the source, monospace in the build/.test(d)), r.differences.join('\n'))
 })
 
 test('a part is measured as it looks when it is in view', async (t) => {

@@ -19,6 +19,7 @@ Write one note for each bug. Keep each field on its own line or lines, with this
 ```
 
 - **Cause:** for a cause in code that you cannot change, start with `outside:` and name the product and the version.
+- **Cause** and **Test:** write each path from the project folder.
 - **Ruled out:** if no other cause is possible, write `none:` and the reason.
 - **Fix:** start with `cause:`, or with `workaround:`. For a workaround, say what still goes wrong and what the real fix is.
 - **Damage:** if the bug left nothing behind, write `none:` and the reason.
@@ -33,4 +34,4 @@ With Node 18+ and git:
 node <root-cause folder>/check.mjs <note.md> [<base branch>]
 ```
 
-It finds an empty field, a cause with no file and line, and words such as "probably". With a base branch, it also finds each guard in the change that the note does not name. It cannot see if the cause is true. A different agent must run the reproduction, and look.
+Run it in the project. It finds an empty field, a cause at a file or line that does not exist, a test file that does not exist, a proof with no prediction, and words such as "probably". With a base branch, it also finds each guard in the change that the note does not name. It cannot see if the cause is true. A different agent must run the reproduction, and look.

@@ -23,7 +23,7 @@ a ticket is built --factory.mjs reads its real diff--> merge, or stop for the us
 | The main session | A push or a merge before `F gate` passes, or beyond the end that the user picked |
 | Everyone | `.factory/settings.json`, `run.json`, Claude settings files, a blocked command, `--no-verify`, a forced push, a package that is not allowed |
 
-The same file rules hold for the shell. The hook reads which files a command writes: redirects, `sed -i`, `rm`, `mv`, `cp`, `tee` and similar commands, and short `node` or `python` scripts. In our trial, the builders and checkers made each edit in the shell, and none with the file tools.
+The same file rules hold for the shell. The hook reads which files a command writes: redirects, `sed -i`, `rm`, `mv`, `cp`, `tee`, the PowerShell commands such as `Set-Content`, and short `node` or `python` scripts. A git command that can throw away work counts as a write in its whole folder: `reset --hard`, `clean`, `stash`, `restore`, and `checkout` with a path. In our trial, the builders and checkers made each edit in the shell, and none with the file tools.
 
 The hook writes each stop in `.factory/runs/<run>/guard.log`, and the report shows the last ones. A message that starts with "software-factory guard" is not an error to repair.
 

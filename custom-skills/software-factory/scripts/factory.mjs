@@ -224,6 +224,8 @@ function countTry(run, t, kind, by, reason) {
     : `${t.id}: try ${t.tries} of ${most} failed. Give the reason to the next builder: take ${t.id} --builder <name>`
 }
 
+const STAGE_ROUNDS = 3
+const failedStages = (run) => ['review', 'verify'].filter((n) => isOn(run.settings, n) && run.stages[n]?.result === 'fail')
 const openStages = (run) => ['review', 'verify', 'selfImprove'].filter((n) => isOn(run.settings, n) && !run.stages[n])
 
 function modelStep(run) {
@@ -264,6 +266,13 @@ function nextStep(run) {
   if (ask) return ask.trim()
   const stages_ = openStages(run)
   if (stages_.length) return `Do these stages, in this order: ${stages_.join(', ')}`
+  const failed = failedStages(run).filter((n) => (stages[n].rounds ?? 1) < STAGE_ROUNDS)
+  if (failed.length) {
+    const head = git(root.path, 'rev-parse', run.branch).out
+    const again = failed.filter((n) => stages[n].commit !== head)
+    if (again.length) return `The run branch changed after ${again.join(' and ')} failed. Do ${again.length > 1 ? 'these stages' : 'this stage'} again, and record the result: stage ${again[0]} --result <pass|fail> --evidence <text>`
+    return `${failed.join(' and ')} failed. Write a ticket of the kind "fix" for each problem, then: plan <file>. Do the stage again after the merge, at most ${STAGE_ROUNDS} rounds. If a ticket cannot fix it, say why in summary.md${settings.diagrams === 'off' ? '' : ', write map.md'}, then: report, ${settings.end === 'branch' ? '' : 'pr.md, '}gate`
+  }
   return `Write summary.md${settings.diagrams === 'off' ? '' : ' and map.md'}, then: report, ${settings.end === 'branch' ? '' : 'pr.md, '}gate, deliver, finish`
 }
 
@@ -800,6 +809,7 @@ function reportText(run) {
     '## Tickets', '', row('Ticket', 'State', 'Failed tries', 'Tests', 'Acceptance', 'Review'), row('---', '---', '---', '---', '---', '---'),
     ...tickets.map((t) => row(`${t.id}: ${t.title}`, t.state, t.tries, pass(t, 'tests'), pass(t, 'accept'), pass(t, 'review'))), '',
     ...(left.length ? ['## Not done', '', ...left.map((t) => `- **${t.id}**: ${t.reason ?? `waits for ${t.blockedBy.join(', ')}`}`), ''] : []),
+    ...(tickets.some((t) => t.untested) ? ['## Tickets with no new test', '', ...tickets.filter((t) => t.untested).map((t) => `- **${t.id}**: ${t.checks.accept ? t.checks.accept.evidence : 'not checked'}`), ''] : []),
     ...(tickets.some((t) => t.cause) ? ['## Causes', '', ...tickets.filter((t) => t.cause).map((t) => `- **${t.id}**: ${t.cause.text.replace(/\s*\n\s*/g, ' ')}${t.cause.workaround ? ` **WORKAROUND, the cause stays:** ${t.cause.workaround.replace(/\s*\n\s*/g, ' ')}` : ''}${t.cause.damage ? ` **Already damaged:** ${t.cause.damage.replace(/\s*\n\s*/g, ' ')}` : ''}${t.cause.noTest ? ` **No test catches it:** ${t.cause.noTest}` : ''}`), ''] : []),
     ...(run.craft?.length ? ['## Craft rules', '', ...run.craft.map((r) => {
       const users = tickets.filter((t) => t.craft?.includes(r.id)).map((t) => `${t.id}: ${t.checks.craft ? `pass (${t.checks.craft.by})` : 'not checked'}`)
@@ -1195,8 +1205,9 @@ const commands = {
       const { cause, signs } = checkCause(run, t, must(tree, 'rev-parse', 'HEAD'))
       const look = checkLook(run, t)
       requireModelTests(run, t, must(tree, 'rev-parse', 'HEAD'))
-      const warning = checkWriting(run, ticketWriting(run, t, must(tree, 'rev-parse', 'HEAD')), AMEND) + (signs.length ? `\nTell the checker to look at these. They can hide a failure:\n- ${signs.join('\n- ')}` : '')
-      Object.assign(t, { state: 'built', commit: must(tree, 'rev-parse', 'HEAD'), checks: {}, cause, look })
+      const untested = t.kind !== 'fix' && !testFiles(must(root.path, 'merge-base', run.branch, must(tree, 'rev-parse', 'HEAD')), must(tree, 'rev-parse', 'HEAD')).length
+      const warning = checkWriting(run, ticketWriting(run, t, must(tree, 'rev-parse', 'HEAD')), AMEND) + (untested ? '\nThis ticket adds or changes no test. Add one, or tell the checker to say why it needs none. The report names this ticket.' : '') + (signs.length ? `\nTell the checker to look at these. They can hide a failure:\n- ${signs.join('\n- ')}` : '')
+      Object.assign(t, { state: 'built', commit: must(tree, 'rev-parse', 'HEAD'), checks: {}, cause, look, untested })
       closeAgent(run, t.builder)
       return `${id} is built at ${t.commit.slice(0, 8)}. Next: test ${id}${warning}${checkoutWarning(run)}`
     })
@@ -1359,7 +1370,8 @@ const commands = {
         if (o.result === 'pass') warning = checkWriting(run, runTextProblems(run, ...run.topics.map((n) => `craft/${n}.md`)), 'Correct the briefs, then run this again.')
       }
       if (['review', 'verify'].includes(name) && !run.tickets.some((t) => t.state === 'done') && o.result === 'pass') refuse('No ticket is done, so this stage has nothing to look at.')
-      run.stages[name] = { result: o.result, evidence, ...(o.method ? { method: o.method } : {}), at: now(), commit: must(root.path, 'rev-parse', run.branch) }
+      const rounds = o.result === 'fail' ? (run.stages[name]?.rounds ?? 0) + 1 : 0
+      run.stages[name] = { result: o.result, evidence, ...(rounds ? { rounds } : {}), ...(o.method ? { method: o.method } : {}), at: now(), commit: must(root.path, 'rev-parse', run.branch) }
       return `Recorded.${warning} Next: ${nextStep(run)}`
     })
   },
@@ -1378,10 +1390,11 @@ const commands = {
     // The guard hook lets a delivery through only for this commit.
     if (!problems.length) change((fresh) => { fresh.gate = { commit: must(root.path, 'rev-parse', fresh.branch), at: now() } })
     if (problems.length) refuse(`Do not deliver yet:\n- ${problems.join('\n- ')}`)
-    const parked = run.tickets.some((t) => t.state !== 'done')
+    const failed = failedStages(run)
+    const draft = [...(run.tickets.some((t) => t.state !== 'done') ? ['a ticket is not done'] : []), ...failed.map((n) => `${n} failed`)].join(' and ')
     const text = `Use line 1 of ${runDir(run, 'pr.md')} as the title, without "# ", and the other lines as the text.`
-    const how = { branch: `Nothing to push. Run: finish --result ${run.branch}`, 'pull-request': `Push ${run.branch} and open a pull request${parked ? ' as a DRAFT, because a ticket is not done' : ''}. ${text} Then run: finish --result <link>`, merged: `Merge ${run.branch} into ${run.base}.${needsPr(run) ? ` For the pull request: ${text}` : ''} Then run: finish --result <link or merge commit>` }
-    return `The run may be delivered. ${how[run.settings.end]}`
+    const how = { branch: `Nothing to push. Run: finish --result ${run.branch}`, 'pull-request': `Push ${run.branch} and open a pull request${draft ? ` as a DRAFT, because ${draft}` : ''}. ${text} Then run: finish --result <link>`, merged: `Merge ${run.branch} into ${run.base}.${needsPr(run) ? ` For the pull request: ${text}` : ''} Then run: finish --result <link or merge commit>` }
+    return `The run may be delivered.${failed.length ? ` But ${failed.join(' and ')} failed: tell the user first.` : ''} ${how[run.settings.end]}`
   },
 
   finish(_, o) {

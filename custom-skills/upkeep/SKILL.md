@@ -25,6 +25,7 @@ Run `U status`, `U check` and `U sources`. The first line of `U status` names th
 
 - `U sources` asks GitHub about public projects. It sends only the project name and the commit.
 - For each skill that an author changed, open the link, and read the change of the named file. Say in one sentence what is new, and if it matters for our version. A change of a typo or of a part that we did not take is not a finding.
+- `U check` also shows rules that two skills repeat, with the same words or almost the same. A repeat is a finding for step 3, and not an error. For almost the same words, drop it if the difference is correct. The script cannot see one rule in different words: step 2 finds that.
 - "Not known" means that nobody compared it. Say so in the report, and do not call it current.
 
 ## 2. Deep check
@@ -58,6 +59,7 @@ Show the old and the new text of each fix, and ask. For a conflict, the user say
 If `S setup` shows no setup, do step 1 of `../self-improve/SKILL.md` first. Then make each approved fix as step 4 of that file says, with `--why "upkeep: <the finding>"` and `--approved "<the user's words>"`. So each fix has a snapshot, a log and an undo. That step also runs the quick check again. The word "upkeep:" keeps the fix out of the count for the next reminder. For a CLAUDE.md, its setup must allow `claude-md`.
 
 - One rule has one home. Correct the home, and let the other skill link to it.
+- **A repeated rule:** ask the user for each one: one home (name the skill that you recommend), keep both on purpose, or decide later. Change nothing before the answer. For "one home", the other skill gets a link to the section, and says beside it what is different there. If it changes the rule itself, and not only a value, recommend to keep both. For "keep both", add the sentence and the reason to `repeats.json` in this folder. That is an edit too, so make it with `S`.
 - An exception can be right. Then write it at the rule: "in a factory run, the setup gave the answer". Do not remove it.
 - If we take a change of an author, correct the commit in "Sources" too. If the user does not want it, also move the commit, and record the reason with `U confirm`. The next run then does not ask again.
 - After a fix, confirm the skill again with `--result changed`, because its text is new.

@@ -15,6 +15,7 @@ Tell the user that you loaded both. If you did not load both, the session is not
 
 - Read the glossary and the ADRs in the area before the first round.
 - In each round, follow "During the session" in `domain-modeling`: it says when to write a term and when to offer an ADR. Offer each ADR at the end of the round.
+- After the alignment check in `grilling`, compare each term and ADR that this session wrote with the agreed decisions. Correct a wrong one in place, because nobody used it yet. Do this before the final map.
 
 ## Source
 

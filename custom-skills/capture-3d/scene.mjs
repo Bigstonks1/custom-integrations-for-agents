@@ -103,7 +103,12 @@ const READ = `(() => {
     if (o.isLight) e.light = { color: hex(o.color), intensity: n(o.intensity), distance: n(o.distance), angle: n(o.angle), penumbra: n(o.penumbra), decay: n(o.decay), ground: o.groundColor ? hex(o.groundColor) : undefined, target: o.target ? v3(o.target.position) : undefined, shadow: !!o.castShadow }
     nodes.push(e)
   })
-  const c = main.camera, r = main.renderer, bg = main.scene.background, clear = (() => { try { return { color: hex(r.getClearColor(bg?.isColor ? bg.clone() : c.position.constructor && new (main.scene.fog?.color?.constructor ?? Object)())), alpha: r.getClearAlpha() } } catch { return { alpha: r.getClearAlpha?.() } } })()
+  const c = main.camera, r = main.renderer, bg = main.scene.background, clear = (() => {
+    // getClearColor copies into a colour that the caller gives, so take the class from any colour of the scene
+    let any = bg?.isColor ? bg : main.scene.fog?.color
+    main.scene.traverse((o) => { any ??= o.color ?? [o.material].flat().find((m) => m?.color)?.color })
+    try { return { color: hex(r.getClearColor(any ? new any.constructor() : undefined)), alpha: r.getClearAlpha() } } catch { return { alpha: r.getClearAlpha?.() } }
+  })()
   return { ...base, total, nodes, materials: [...mats.values()].map(({ ref, ...m }) => m),
     camera: { type: c.type, fov: n(c.fov), near: n(c.near), far: n(c.far), zoom: n(c.zoom), left: n(c.left), right: n(c.right), top: n(c.top), bottom: n(c.bottom) },
     fog: main.scene.fog ? { type: main.scene.fog.isFogExp2 ? 'FogExp2' : 'Fog', color: hex(main.scene.fog.color), near: n(main.scene.fog.near), far: n(main.scene.fog.far), density: n(main.scene.fog.density) } : null,
@@ -150,6 +155,15 @@ const ONLY_CANVAS = `(() => { const s = window.__only = new CSSStyleSheet(); s.r
 const MATERIALS_NOW = `[...(window.__s3mats?.values() ?? [])].map(({ ref, ...m }) => m)`
 
 const moved = (a, b, i, by = 0.002) => a.nodes[i] && b.nodes[i] && a.nodes[i].some((v, k) => Math.abs(v - b.nodes[i][k]) > by)
+// A page with no scroll can still read the wheel. Backward along the line of sight, with the same view: that is the zoom
+// of a viewer (OrbitControls), and not a path that the author made.
+export function isZoom(a, b) {
+  if (!a || !b) return false
+  const way = b.position.map((v, i) => v - a.position[i])
+  const length = Math.hypot(...way)
+  const back = way.reduce((n, v, i) => n - v * a.ahead[i], 0)
+  return length > 0.02 && far(a.ahead, b.ahead) < 0.005 && a.fov === b.fov && back > length * 0.999
+}
 const far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]))
 
 // Opens the page and stops at equal shares of its length
@@ -175,14 +189,18 @@ async function tour(url, stops, visit, before = async () => {}) {
     const first = await before({ send, page, wait })
     const max = await page('Math.max(0, document.documentElement.scrollHeight - innerHeight)')
     const seen = []
+    let zoom = false
+    // Only a read of the scene finds the camera, and "compare" does none
+    const start = max > 50 ? null : await page(`(window.__s3main || ${READ}, ${POSE})`)
     for (let i = 0; i < stops; i++) {
       const share = stops > 1 ? i / (stops - 1) : 0
       if (max > 50) await page(`scrollTo({ top: ${Math.round(max * share)}, behavior: 'instant' })`)
       else if (i) for (let k = 0; k < 2; k++) await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 720, y: 450, deltaX: 0, deltaY: 600 })
       await sleep(1300)
+      if (i === 1 && max <= 50 && (zoom = isZoom(start?.camera, (await page(POSE))?.camera))) break
       seen.push(await visit({ send, page, i, share }))
     }
-    return { first, seen, max, wait, errors, gates }
+    return { first, seen, max, wait, errors, gates, zoom }
   })
 }
 
@@ -257,7 +275,7 @@ async function read(url, out, stops, originals) {
     writeFileSync(join(out, f), s.code)
     return f
   })
-  const result = { ...scene, gates: r.gates, shaders: names, kind, motion, stops: r.seen.map(({ share, pose }) => ({ share, camera: pose?.camera ?? null, nodes: pose ? Object.fromEntries(motion.onScroll.map((id) => [id, pose.nodes[id]])) : {}, lights: pose ? some(pose.lights, lightIds) : {}, mats: pose ? some(pose.mats, matIds) : {}, uses: pose ? some(pose.uses, useIds) : {}, behind: pose?.behind ?? null, background: pose?.background ?? null })) }
+  const result = { ...scene, gates: r.gates, zoom: r.zoom, shaders: names, kind, motion, stops: r.seen.map(({ share, pose }) => ({ share, camera: pose?.camera ?? null, nodes: pose ? Object.fromEntries(motion.onScroll.map((id) => [id, pose.nodes[id]])) : {}, lights: pose ? some(pose.lights, lightIds) : {}, mats: pose ? some(pose.mats, matIds) : {}, uses: pose ? some(pose.uses, useIds) : {}, behind: pose?.behind ?? null, background: pose?.background ?? null })) }
   writeFileSync(join(out, 'scene.json'), JSON.stringify(result, null, 1))
   const md = report(result)
   writeFileSync(join(out, 'scene.md'), md)
@@ -278,7 +296,7 @@ function report(s) {
   const lights = s.nodes.filter((n) => n.light && !hidden(n))
   out.push('', 'Each value below is **measured** at load, unless it says something else.', '', '## Camera', '', `${s.camera.type}, ${s.camera.fov ? `field of view ${s.camera.fov}°, ` : ''}near ${s.camera.near}, far ${s.camera.far}`, '', '| Scroll | Position | Looks toward | Field of view |', '| --- | --- | --- | --- |')
   for (const p of s.stops) if (p.camera) out.push(`| ${Math.round(p.share * 100)}% | ${short(p.camera.position)} | ${short(p.camera.ahead)} | ${p.camera.fov ?? '–'} |`)
-  out.push('', `The camera ${[s.motion.camera.byItself && 'moves by itself', s.motion.camera.onScroll && 'follows the scroll', s.motion.camera.onPointer && 'follows the pointer'].filter(Boolean).join(', ') || 'stands still'}.`)
+  out.push('', `The camera ${[s.motion.camera.byItself && 'moves by itself', s.motion.camera.onScroll && 'follows the scroll', s.motion.camera.onPointer && 'follows the pointer'].filter(Boolean).join(', ') || 'stands still'}.${s.zoom ? ' The page does not scroll, and the wheel only zooms (**inferred**). So there is one stop, and no path to build.' : ''}`)
   out.push('', '## Light and air', '', `Background ${s.background ?? `none (clear colour ${s.clear?.color ?? '?'}, alpha ${s.clear?.alpha ?? '?'})`} · environment map ${s.environment ? 'yes' : 'no'} · tone mapping ${s.renderer.toneMapping} at ${s.renderer.exposure} · shadows ${s.renderer.shadows ? 'on' : 'off'}${s.fog ? ` · ${s.fog.type} ${s.fog.color} ${s.fog.density ?? `${s.fog.near}–${s.fog.far}`}` : ''}`, '')
   for (const l of lights.slice(0, 20)) out.push(`- ${l.type} ${l.light.color} × ${l.light.intensity} at ${short(l.position)}`)
   if (!lights.length) out.push('- No light objects: materials light themselves, or only the environment map gives light.')
@@ -378,7 +396,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
 renderer.toneMapping = ${s.renderer.toneMapping ?? 0}
 renderer.toneMappingExposure = ${s.renderer.exposure ?? 1}
 renderer.shadowMap.enabled = ${!!s.renderer.shadows}
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+${s.clear?.alpha > 0 ? `renderer.setClearColor('${s.clear.color ?? '#000000'}', ${s.clear.alpha})\n` : ''}renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
 document.body.append(renderer.domElement)
 
 const mat = []
@@ -444,8 +462,10 @@ async function compare(url, build, out, stops) {
   const shoot = (name) => async ({ send, page, i }) => shootCanvas(send, page, join(out, `${name}-${i + 1}.png`))
   const [a, b] = await Promise.all([tour(url, stops, shoot('source')), tour(local, stops, shoot('build'))])
   const rows = []
+  // The wheel would only zoom the source, so its first view is all there is to compare
+  const count = a.zoom ? a.seen.length : stops
   await withPage(async (send) => {
-    for (let i = 0; i < stops; i++) {
+    for (let i = 0; i < count; i++) {
       if (!a.seen[i] || !b.seen[i]) {
         rows.push({ stop: i + 1, score: 0, why: `no canvas in the ${a.seen[i] ? 'build' : 'source'}` })
         continue
@@ -471,6 +491,7 @@ async function compare(url, build, out, stops) {
   writeFileSync(join(out, 'scene-score.json'), JSON.stringify({ score, rows, buildErrors: b.errors }, null, 2))
   writeFileSync(join(out, 'side-by-side.html'), `<!doctype html><meta charset="utf-8"><title>Scene ${score}/100</title><style>body{font:16px system-ui;margin:24px;background:#161616;color:#eee}div{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:24px}img{width:100%}</style><h1>${score} / 100</h1>${rows.map((r) => `<p>Stop ${r.stop}: ${r.score}${r.why ? ' · ' + r.why : ` · shape ${r.shape}, colour ${r.color}`}</p><div><img src="source-${r.stop}.png" alt="source"><img src="build-${r.stop}.png" alt="build"></div>`).join('')}`)
   console.log(`Score ${score} / 100 (half shape: where it is light and dark; half colour)\n` + rows.map((r) => `- stop ${r.stop}: ${r.score}${r.why ? ', ' + r.why : ` (shape ${r.shape}, colour ${r.color})`}`).join('\n'))
+  if (a.zoom) console.log('\nThe source does not scroll, and its wheel only zooms. So one stop was compared.')
   if (b.errors.length) console.log('\nErrors in the build:\n' + [...new Set(b.errors)].slice(0, 8).map((e) => '- ' + e).join('\n'))
   console.log('\n' + join(out, 'side-by-side.html'))
 }

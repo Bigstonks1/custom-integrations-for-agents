@@ -41,7 +41,7 @@ Create a file only when you have something to write in it. The first time you cr
 - **Make vague words exact.** If a word has two meanings, propose one term for each meaning: "Do you mean the **Customer** or the **User**? They are different."
 - **Test with cases.** Make up specific edge cases that force a clear line between two terms.
 - **Check the code.** If the user says how something works, read the code. If the code does something different, say so: "The code cancels a full **Order**. You said that part of an order can be cancelled. Which is correct?"
-- **Write the term at once.** When the user agrees on a term, update `GLOSSARY.md` immediately. Do not collect terms for later. Use [`references/glossary-format.md`](references/glossary-format.md).
+- **Write the term at once.** When the user agrees on a term, update `GLOSSARY.md` immediately. Do not collect terms for later. If a later answer changes the term, correct the entry at once. Use [`references/glossary-format.md`](references/glossary-format.md).
 - **Offer an ADR only when all three are true:**
   1. The decision is hard to undo.
   2. A future reader will not understand it without the reason.

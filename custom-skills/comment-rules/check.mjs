@@ -1,9 +1,12 @@
 // Finds the comments that break a rule that a script can see, in the lines that a change adds. Node 18+ and git.
 //
-//   node check.mjs [<base>]     compare the files with <base> (default: HEAD). Exit 1 if a rule is broken.
+//   node check.mjs [<base>]     look at what changed since this branch left <base> (default: HEAD), with new files.
+//                               Exit 1 if a rule is broken.
 //
 // It cannot judge if a comment only repeats the code. A reviewer must do that.
 import { spawnSync } from 'node:child_process'
+import { readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const SLASH = /\.(c|cc|cpp|cs|css|dart|go|h|hpp|java|js|jsx|kt|less|mjs|cjs|php|rs|scala|scss|svelte|swift|ts|tsx|mts|cts|vue)$/i
@@ -13,7 +16,7 @@ const DASH = /\.(lua|sql)$/i
 const HAS_OWNER = /#\d+|\b[A-Z][A-Z0-9]+-\d+\b|https?:\/\/|\b(TODO|FIXME|HACK|XXX)\s*\([^)]+\)/
 const RULES = [
   [(t) => /\b(TODO|FIXME|HACK|XXX)\b/.test(t) && !HAS_OWNER.test(t), 'a TODO with no owner or ticket'],
-  [(t) => /\bfix(ed|es) (a|an|the|this) (\w+ )?(bug|issue|crash|error)\b|\bused to (be|have)\b|\bafter the (bug|outage|incident)\b|\bwas (changed|renamed|moved) (from|to|because)\b/i.test(t), 'history: put it in the commit message'],
+  [(t) => /\bfix(ed|es) (a|an|the|this) (\w+ )?(bug|issue|crash|error)\b|\bfixed in (#|v?\d)|\b(we|it|this|that|they|there|code) used to\b|\bused to (be|have)\b|\bv\d+ (broke|had|used|did)\b|\bchanged from\b|\bafter the (bug|outage|incident)\b|\bwas (changed|renamed|moved) (from|to|because)\b/i.test(t), 'history: put it in the commit message'],
   [(t) => /@ts-(ignore|nocheck)\b|^type:\s*ignore|^noqa\b/.test(t), 'a check that is turned off: correct the code'],
 ]
 const HINTS = [
@@ -63,6 +66,27 @@ export function addedLines(diff) {
   return lines
 }
 
+// Returns the changes since the branch left `base`, as "git diff -U0" text. A new file that git does not track yet
+// counts as added. Throws if git cannot answer.
+export function changesSince(base) {
+  const git = (...args) => {
+    const r = spawnSync('git', ['-c', 'core.quotePath=false', ...args], { encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024 })
+    if (r.status !== 0) throw new Error(r.stderr || 'git did not start.')
+    return r.stdout
+  }
+  const diff = git('diff', '--no-ext-diff', '--no-color', '--src-prefix=a/', '--dst-prefix=b/', '-U0', '--merge-base', base)
+  const top = git('rev-parse', '--show-toplevel').trim()
+  const added = git('ls-files', '--others', '--exclude-standard', '--full-name', '-z', ':/').split('\0').filter(Boolean).flatMap((path) => {
+    const at = join(top, path)
+    if (!statSync(at, { throwIfNoEntry: false })?.isFile() || statSync(at).size > 1024 * 1024) return []
+    const text = readFileSync(at, 'utf8')
+    if (!text || text.includes('\0')) return []
+    const lines = text.replace(/\r?\n$/, '').split(/\r?\n/)
+    return [`+++ b/${path}`, `@@ -0,0 +1,${lines.length} @@`, ...lines.map((l) => `+${l}`)]
+  })
+  return [diff.replace(/\n$/, ''), ...added].join('\n')
+}
+
 // Returns { errors, hints }: lists of { path, line, what, text }.
 export function commentProblems(diff) {
   const errors = []
@@ -80,10 +104,9 @@ export function commentProblems(diff) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv.includes('--help')) { console.error('Use: node check.mjs [<base>]'); process.exit(2) }
-  const args = ['-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-color', '--src-prefix=a/', '--dst-prefix=b/', '-U0', process.argv[2] ?? 'HEAD']
-  const r = spawnSync('git', args, { encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024 })
-  if (r.status !== 0) { console.error(r.stderr || 'git did not start.'); process.exit(2) }
-  const { errors, hints } = commentProblems(r.stdout)
+  let diff
+  try { diff = changesSince(process.argv[2] ?? 'HEAD') } catch (e) { console.error(e.message); process.exit(2) }
+  const { errors, hints } = commentProblems(diff)
   for (const e of errors) console.log(`${e.path}:${e.line}: ${e.what}: ${e.text}`)
   for (const h of hints) console.log(`${h.path}:${h.line}: look: ${h.what} ${h.text}`)
   if (errors.length) process.exitCode = 1

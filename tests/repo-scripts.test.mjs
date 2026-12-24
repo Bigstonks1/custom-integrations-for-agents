@@ -40,6 +40,15 @@ test('each kind of dead link and wrong row is found', (t) => {
   for (const part of ['no row for b', 'a is not user-invoked', 'custom-skills/gone/SKILL.md does not exist', '../create-canvas/SKILL.md does not exist', '../old/SKILL.md does not exist', 'references/none.md does not exist', '<this folder>/run.mjs does not exist', '<b folder>/check.mjs does not exist', '"name" is not the folder name']) assert.ok(found.includes(part), `${part}\n---\n${found}`)
 })
 
+test('a rule with two homes is a problem until the user keeps it, and an old entry is one too', (t) => {
+  const rule = 'Put the build in a folder with a file that git does not read or send.'
+  const files = { 'README.md': row('a') + row('b'), 'custom-skills/a/SKILL.md': skill('a', rule), 'custom-skills/b/SKILL.md': skill('b', rule) }
+  assert.match(repoProblems(folder(t, files)).join('\n'), /is in a\/SKILL\.md:5 and b\/SKILL\.md:5\. Give it one home/)
+  const keep = (text) => ({ ...files, 'custom-skills/upkeep/repeats.json': JSON.stringify([{ text, why: 'safety' }]) })
+  assert.deepEqual(repoProblems(folder(t, keep(rule))), [])
+  assert.match(repoProblems(folder(t, keep('An old rule.'))).join('\n'), /no skill has this sentence now: "An old rule\."/)
+})
+
 test('the install copies only after --yes, keeps a backup, and leaves other skills', (t) => {
   const home = folder(t, { 'skills/wait-what/SKILL.md': 'my own change', 'skills/mine/SKILL.md': 'mine' })
   const install = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/install-skills.mjs', import.meta.url)), ...args], { encoding: 'utf8', env: { ...process.env, CLAUDE_CONFIG_DIR: home } })

@@ -138,6 +138,51 @@ const WRITES = />|\b(sed\s+-i|tee|rm|mv|cp|del|truncate|Set-Content|Add-Content|
 const WRITING_CODE = /\b(writeFile|appendFile|createWriteStream|write_text|rmSync|unlink|renameSync|cpSync|copyFile)|\bopen\([^)]*,\s*['"]?[wa]\b/
 const SHELL_WORD = /(\d*>>?(?:&\d+|&-)?|&>>?|<+|[;&|()]+|\n)|((?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^\s;&|<>()"'\\])+)/g
 
+// PowerShell takes its parameters in any order, and most of them have a value.
+const PS_WRITER = /^(Set-Content|Add-Content|Clear-Content|Out-File|Remove-Item|New-Item|Move-Item|Copy-Item)$/i
+const PS_SWITCH = /^(fo|r|nonew|noc|ap|asb|pas|wh|verb|deb|con)/i
+const PS_PATH = /^(pat|pspath|lit|lp|filep)/i
+const PS_DESTINATION = /^des/i
+
+function powershellPaths(name, args) {
+  const free = []
+  const paths = []
+  const destinations = []
+  for (let i = 0; i < args.length; i++) {
+    const [, parameter, value] = args[i].match(/^-([a-z]+)(?::(.*))?$/i) ?? []
+    if (!parameter) { free.push(args[i]); continue }
+    if (PS_SWITCH.test(parameter)) continue
+    const given = value || args[++i]
+    if (!given) continue
+    if (PS_PATH.test(parameter)) paths.push(given)
+    else if (PS_DESTINATION.test(parameter)) destinations.push(given)
+  }
+  if (!paths.length) paths.push(...(/^Remove/i.test(name) ? free.splice(0) : free.splice(0, 1)))
+  if (/^(Move|Copy)/i.test(name) && !destinations.length) destinations.push(...free.splice(0, 1))
+  return (/^Copy/i.test(name) ? destinations : [...paths, ...destinations]).flatMap((p) => p.split(',')).filter(Boolean)
+}
+
+// Returns the folder of a git command that can throw away work that nobody committed, or null.
+function discardsIn(args, isFile) {
+  let folder = '.'
+  let i = 0
+  for (; args[i]?.startsWith('-'); i++) if (/^-[cC]$/.test(args[i])) { i += 1; if (args[i - 1] === '-C') folder = args[i] ?? '.' }
+  const [verb, ...rest] = args.slice(i)
+  const has = (pattern) => rest.some((a) => pattern.test(a))
+  const plain = rest.filter((a) => !a.startsWith('-'))
+  const force = /^(-[a-zA-Z]*f[a-zA-Z]*|--force)$/
+  const discards = {
+    reset: () => has(/^--(hard|merge)$/),
+    clean: () => !has(/^(-[a-zA-Z]*n[a-zA-Z]*|--dry-run)$/),
+    stash: () => !/^(list|show|create)$/.test(plain[0] ?? ''),
+    restore: () => !has(/^(--staged|-S)$/) || has(/^(--worktree|-W)$/),
+    switch: () => has(force) || has(/^--discard-changes$/),
+    // "git checkout <branch>" keeps the work, and "git checkout <path>" does not.
+    checkout: () => has(force) || has(/^--$/) || (!has(/^-[bB]$/) && (plain.length > 1 || plain.some((a) => isFile(folder, a)))),
+  }
+  return Object.hasOwn(discards, verb ?? '') && discards[verb]() ? folder : null
+}
+
 // The files that a shell command writes, as far as its text says. Agents often edit with sed, > or a short script.
 // A path with a variable that the command does not set is left out.
 export function shellWrites(command, cwd) {
@@ -175,9 +220,15 @@ export function shellWrites(command, cwd) {
       const to = native(expand(plain[0] ?? '~'))
       here = /[$`~*]/.test(to) ? null : isAbsolute(to) ? to : here && resolve(here, to)
     } else if (name === 'sed' && args.some((a) => /^-[a-zA-Z]*i|^--in-place/.test(a))) (args.includes('-e') || args.includes('-f') ? plain : plain.slice(1)).forEach(add)
-    else if (/^(Set-Content|Add-Content|Out-File)$/i.test(name)) plain.slice(0, 1).forEach(add)
-    else if (/^(rm|rmdir|unlink|truncate|touch|tee|mkdir|del|Remove-Item|New-Item|mv|move|Move-Item)$/i.test(name)) plain.forEach(add)
-    else if (/^(cp|copy|Copy-Item|install|ln)$/i.test(name)) plain.slice(-1).forEach(add)
+    else if (PS_WRITER.test(name)) powershellPaths(name, args).forEach(add)
+    // The rest of a PowerShell command after a value in parentheses
+    else if (/^-(pat|lit|filep|des)/i.test(name) && tokens.some((t) => PS_WRITER.test(t.word ?? ''))) args.slice(0, 1).forEach(add)
+    else if (/^(rm|rmdir|unlink|truncate|touch|tee|mkdir|del|mv|move)$/i.test(name)) plain.forEach(add)
+    else if (/^(cp|copy|install|ln)$/i.test(name)) plain.slice(-1).forEach(add)
+    else if (/^git(\.exe)?$/i.test(name)) {
+      const folder = discardsIn(args, (at, file) => { const from = native(expand(at)); return (isAbsolute(from) || here) && existsSync(resolve(here ?? from, from, file)) })
+      if (folder) add(`${folder}/x`)
+    }
     else if (/^(node|python3?|py|perl|ruby)(\.exe)?$/.test(name) && WRITING_CODE.test([...codes, ...scripts].join('\n'))) add('x')
   }
   return found

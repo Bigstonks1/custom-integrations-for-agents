@@ -27,7 +27,19 @@ const MAP = (part) => `(() => {
   if (!root) return null
   const R = root.getBoundingClientRect(), ox = ${part ? 'R.x' : '0'}, oy = ${part ? 'R.y' : '-scrollY'}
   const width = ${part ? 'R.width' : 'innerWidth'}, height = Math.min(${part ? 'R.height' : 'document.documentElement.scrollHeight'}, ${MAX_HEIGHT})
-  const text = [], media = []
+  const text = [], media = [], faces = {}
+  // The shape of six letters, so that a font is compared by its look and not by its name
+  const face = (font) => {
+    const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true })
+    c.width = 192; c.height = 40
+    x.font = '400 28px ' + font
+    x.textAlign = 'center';
+    [...'Raegtw'].forEach((l, i) => x.fillText(l, i * 32 + 16, 28))
+    const d = x.getImageData(0, 0, 192, 40).data
+    let out = ''
+    for (let i = 3; i < d.length; i += 4) out += Math.round(d[i] / 28.4)
+    return out
+  }
   const seen = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
   for (const el of [root, ...root.querySelectorAll('*')]) {
     if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'HEAD', 'BR'].includes(el.tagName) || el.parentElement?.closest('svg')) continue
@@ -42,10 +54,11 @@ const MAP = (part) => `(() => {
       const lines = [...range.getClientRects()].filter((l) => l.width > 1 && l.height > 1)
       if (!lines.length) continue
       const size = parseFloat(cs.fontSize)
-      text.push({ lines: lines.slice(0, 60).map((l) => [Math.round(l.x - ox), Math.round(l.y - oy), Math.round(l.width), Math.round(l.height)]), size, weight: +cs.fontWeight, line: cs.lineHeight === 'normal' ? 1.2 : parseFloat(cs.lineHeight) / size, spacing: cs.letterSpacing === 'normal' ? 0 : parseFloat(cs.letterSpacing) / size, upper: cs.textTransform === 'uppercase', family: cs.fontFamily.split(',')[0].replace(/["']/g, '').trim(), chars: n.textContent.trim().length, sample: n.textContent.trim().replace(/\\s+/g, ' ').slice(0, 40) })
+      faces[cs.fontFamily] ??= face(cs.fontFamily)
+      text.push({ lines: lines.slice(0, 60).map((l) => [Math.round(l.x - ox), Math.round(l.y - oy), Math.round(l.width), Math.round(l.height)]), size, weight: +cs.fontWeight, line: cs.lineHeight === 'normal' ? 1.2 : parseFloat(cs.lineHeight) / size, spacing: cs.letterSpacing === 'normal' ? 0 : parseFloat(cs.letterSpacing) / size, upper: cs.textTransform === 'uppercase', family: cs.fontFamily.split(',')[0].replace(/["']/g, '').trim(), stack: cs.fontFamily, chars: n.textContent.trim().length, sample: n.textContent.trim().replace(/\\s+/g, ' ').slice(0, 40) })
     }
   }
-  return { width, height, clip: { x: R.x + scrollX, y: ${part ? 'R.y + scrollY' : '0'}, width, height }, text, media }
+  return { width, height, clip: { x: R.x + scrollX, y: ${part ? 'R.y + scrollY' : '0'}, width, height }, text, media, faces }
 })()`
 
 async function read(target, part, width) {
@@ -75,6 +88,7 @@ async function read(target, part, width) {
     await send('Page.stopScreencast')
     const map = await page(MAP(part))
     if (!map) throw new Error(`Nothing on ${target} fits ${part}.`)
+    for (const t of map.text) t.face = map.faces[t.stack]
     const shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 82, captureBeyondViewport: !whole, clip: { ...map.clip, scale: Math.min(1, 1000 / map.width) } })
     // Colours by area, without the pictures: those can be different on purpose
     const colours = await tool(`(async () => {
@@ -142,7 +156,7 @@ export function layoutScore(a, b) {
 const styles = (text) => {
   const m = new Map()
   for (const t of text) {
-    const key = [Math.round(t.size), t.weight, t.line.toFixed(1), t.spacing.toFixed(2), t.upper].join()
+    const key = [Math.round(t.size), t.weight, t.line.toFixed(1), t.spacing.toFixed(2), t.upper, t.stack].join()
     const e = m.get(key)
     if (e) e.chars += t.chars
     else m.set(key, { ...t })
@@ -152,10 +166,22 @@ const styles = (text) => {
 
 const near = (a, b, range) => Math.max(0, 1 - Math.abs(a - b) / range)
 
+// Two fonts that have nothing in common still share about a third of their ink, and near ones share about 0.7
+export function faceLike(p, q) {
+  if (!p || !q || p === q) return 1
+  let differ = 0
+  let all = 0
+  for (let i = 0; i < p.length; i++) {
+    differ += Math.abs(p[i] - q[i])
+    all += Math.max(p[i], q[i])
+  }
+  return all ? Math.min(1, Math.max(0, (1 - differ / all - 0.35) / 0.5)) : 1
+}
+
 export function typeScore(a, b) {
   const [from, to] = [styles(a), styles(b)]
   if (!from.length || !to.length) return { score: from.length === to.length ? 1 : 0, worst: [] }
-  const like = (p, q) => 0.5 * Math.max(0, 1 - Math.abs(Math.log2(p.size / q.size)) * 2) + 0.2 * near(p.weight, q.weight, 400) + 0.15 * near(p.line, q.line, 0.6) + 0.1 * near(p.spacing, q.spacing, 0.08) + 0.05 * (p.upper === q.upper)
+  const like = (p, q) => 0.4 * Math.max(0, 1 - Math.abs(Math.log2(p.size / q.size)) * 2) + 0.15 * near(p.weight, q.weight, 400) + 0.1 * near(p.line, q.line, 0.6) + 0.05 * near(p.spacing, q.spacing, 0.08) + 0.05 * (p.upper === q.upper) + 0.25 * faceLike(p.face, q.face)
   // Large type is little text and much of the look, so size counts beside the number of letters
   const weigh = (s) => Math.sqrt(s.chars) * s.size
   const rows = (x, y) => x.map((s) => {
@@ -252,7 +278,7 @@ async function score(source, build, out, { sizes, sourcePart, buildPart, sameCon
     views.push({ ...view, heights: [Math.round(p.map.height), Math.round(q.map.height)] })
     for (const w of weakPlaces(layout.rows, grid)) differences.push({ loss: (WEIGHTS.layout * w.lost) / grid.length, text: `${width}px, ${w.from}–${w.to}px down: ${w.has === 'nothing' ? 'the source is empty here, and the build is not' : `the source has ${w.has} that the build does not have in that place`}` })
     const total = type.worst.reduce((n, r) => n + r.w, 0) || 1
-    for (const r of type.worst) differences.push({ loss: (WEIGHTS.type * (1 - type.score) * r.w) / total, text: `${width}px, type "${r.s.sample}": ${Math.round(r.s.size)}px, weight ${r.s.weight}, line ${r.s.line.toFixed(2)}, spacing ${r.s.spacing.toFixed(3)}em. The nearest in the build is ${Math.round(r.hit.size)}px, ${r.hit.weight}, ${r.hit.line.toFixed(2)}, ${r.hit.spacing.toFixed(3)}em` })
+    for (const r of type.worst) differences.push({ loss: (WEIGHTS.type * (1 - type.score) * r.w) / total, text: `${width}px, type "${r.s.sample}": ${Math.round(r.s.size)}px, weight ${r.s.weight}, line ${r.s.line.toFixed(2)}, spacing ${r.s.spacing.toFixed(3)}em. The nearest in the build is ${Math.round(r.hit.size)}px, ${r.hit.weight}, ${r.hit.line.toFixed(2)}, ${r.hit.spacing.toFixed(3)}em${faceLike(r.s.face, r.hit.face) < 0.7 ? `. The letters look different: ${r.s.family} in the source, ${r.hit.family} in the build` : ''}` })
     for (const c of colour.missing.slice(0, 4)) differences.push({ loss: WEIGHTS.colour * c.share, text: `${width}px, colour ≈${hex(c.c)} covers ${Math.round(c.share * 100)}% of the source, and too little of the build` })
     const over = (m) => m.text.flatMap((t) => t.lines).filter(([x, , w]) => x < m.width && x + w > m.width + 4).length
     const wide = over(q.map) - over(p.map)

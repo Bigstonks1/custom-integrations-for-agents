@@ -26,7 +26,7 @@ Put the lines of one topic together. Look for these:
 | Kind | Example |
 |---|---|
 | **Two orders:** both rules apply, and a person cannot follow both | "Never commit alone" and "commit after each step" |
-| **Two homes:** the same rule in two places, with a different value | 3 tries in one skill, 5 in the other |
+| **Two homes:** the same rule in two places, with a different value | 3 tries in one skill, 5 in the other. `U check` shows the ones with almost the same words |
 | **Two owners:** two skills say that they do this job | Both start for "check my app" |
 | **Two words:** one thing has two names, or one name means two things | "ticket" and "task" |
 | **A hole:** a skill gives work to another skill that does not do it | "`qa` cleans up", but `qa` says nothing about it |

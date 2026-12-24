@@ -84,6 +84,35 @@ test('shellWrites reads redirects, moves and folders, and leaves out what it can
   assert.deepEqual(writes('git log --format="%h > %s" | grep "x" ; node -e "a => a"'), [])
 })
 
+test('PowerShell writes are found in any order of the parameters', () => {
+  const writes = (c) => shellWrites(c, process.cwd()).map((f) => f.slice(process.cwd().length + 1).replaceAll('\\', '/'))
+  for (const [c, files] of [
+    ['Set-Content -Encoding utf8 -Path a.js -Value x', ['a.js']],
+    ['Set-Content a.js x', ['a.js']],
+    ['Set-Content -Value x a.js -Force', ['a.js']],
+    ['Set-Content -Value (Get-Content b.js) -Path a.js', ['a.js']],
+    ['ls | Out-File -Append -FilePath a.txt', ['a.txt']],
+    ['Remove-Item -Recurse -Force a, b', ['a', 'b']],
+    ['Copy-Item -Path a.js -Destination b.js', ['b.js']],
+    ['Copy-Item a.js b.js', ['b.js']],
+    ['Move-Item -Destination b.js -LiteralPath a.js', ['a.js', 'b.js']],
+    ['Get-Content -Encoding utf8 -Path a.js', []],
+  ]) assert.deepEqual(writes(c), files, c)
+})
+
+test('git cannot throw away work in the checkout of the user or in the ticket of another builder', (t) => {
+  const p = building(t)
+  const o = { agent: 'bob1' }
+  const [a, b, home] = [p.tree('a'), p.tree('b'), p.dir].map((x) => x.replaceAll('\\', '/'))
+  for (const c of ['reset --hard', 'reset --hard HEAD~1', 'checkout -- .', 'checkout .', 'checkout check.mjs', 'checkout HEAD check.mjs', 'checkout -f main', 'restore .', 'stash', 'stash pop', 'clean -fd', 'switch --discard-changes main']) {
+    assert.match(shell(p, `git ${c}`), /user's checkout/, c)
+    assert.match(shell(p, `git -C "${home}" ${c}`, { ...o, cwd: p.tree('a') }), /user's checkout/, c)
+    assert.equal(shell(p, `cd "${a}" && git ${c}`, o), '', c)
+  }
+  assert.match(shell(p, `git -C "${b}" reset --hard`, o), /You build ticket a/)
+  for (const c of ['git status', 'git reset --soft HEAD~1', 'git checkout main', 'git stash list', 'git clean -nd', 'git restore --staged x', 'git log -- check.mjs']) assert.equal(shell(p, c), '', c)
+})
+
 test('nobody edits the rules or the state of the run, and builders do not see the hidden scenarios', (t) => {
   const p = building(t)
   for (const o of [{}, { agent: 'bob1' }]) {

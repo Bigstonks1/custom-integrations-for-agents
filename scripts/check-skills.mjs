@@ -1,10 +1,10 @@
-// Finds what goes out of date in this repo: dead links, and skills that the README does not show. Node 18+, no packages.
+// Finds what goes out of date in this repo: dead links, skills that the README does not show, and rules that two skills repeat. Node 18+, no packages.
 //
 //   node scripts/check-skills.mjs [repo folder]
 import { readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { linkProblems, skillNames } from '../custom-skills/upkeep/upkeep.mjs'
+import { linkProblems, repeatLine, repeats, skillNames } from '../custom-skills/upkeep/upkeep.mjs'
 
 export function repoProblems(repo) {
   const skillsDir = join(repo, 'custom-skills')
@@ -28,11 +28,14 @@ export function repoProblems(repo) {
   }
 
   problems.push(...linkProblems(skillsDir, { extra: [join(repo, 'README.md')], label: (f) => relative(repo, f).replaceAll('\\', '/') }))
+  const { exact, unused } = repeats(skillsDir)
+  problems.push(...exact.map((r) => `${repeatLine(r)} Give it one home, or keep both on purpose: README.md, "One rule, one home".`))
+  problems.push(...unused.map((text) => `custom-skills/upkeep/repeats.json: no skill has this sentence now: "${text}"`))
   return [...new Set(problems)]
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const problems = repoProblems(resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '..')))
-  console.log(problems.length ? problems.join('\n') : 'Each link works, and the README shows each skill.')
+  console.log(problems.length ? problems.join('\n') : 'Each link works, the README shows each skill, and no rule has two homes.')
   process.exitCode = problems.length ? 1 : 0
 }

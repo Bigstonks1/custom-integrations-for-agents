@@ -149,6 +149,24 @@ test('text that sounds generated is an error, and normal text with the same sign
   assert.match(steProblems('It saves the file, ensuring speed.').hints[0].what, /can add no fact/)
 })
 
+test('the comment script finds history, reads new files, and does not blame a branch for old lines', (t) => {
+  const found = (text) => commentProblems(`+++ b/a.js\n@@ -0,0 +1,1 @@\n+// ${text}`).errors.length
+  for (const text of ["Fixed in #41 after Dana's review: we used to replace the object here", 'it used to sort', 'v1 broke this', 'changed from a map to a list']) assert.equal(found(text), 1, text)
+  for (const text of ['The key is used to replace the row', 'A fixed width', 'Used to sort the rows']) assert.equal(found(text), 0, text)
+  const p = project(t, { start: false })
+  const run = () => spawnSync(process.execPath, [fileURLToPath(new URL('../../comment-rules/check.mjs', import.meta.url)), 'main'], { cwd: p.dir, encoding: 'utf8' })
+  const save = (file, text, message) => { writeFileSync(join(p.dir, file), text); p.git(p.dir, 'add', '.'); p.git(p.dir, 'commit', '-qm', message) }
+  save('old.js', '// TODO: old\n', 'old')
+  p.git(p.dir, 'checkout', '-qb', 'mine')
+  save('mine.js', 'run()\n', 'mine')
+  p.git(p.dir, 'checkout', '-q', 'main')
+  save('old.js', 'run()\n', 'clean')
+  p.git(p.dir, 'checkout', '-q', 'mine')
+  assert.equal(run().status, 0, run().stdout)
+  writeFileSync(join(p.dir, 'new file.js'), 'run()\n// TODO: new\n')
+  assert.match(run().stdout, /^new file\.js:2: a TODO/)
+})
+
 test('each check script explains itself, and a pass is not silent', (t) => {
   const p = project(t, { start: false })
   const run = (script, ...args) => spawnSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args], { cwd: p.dir, encoding: 'utf8' })

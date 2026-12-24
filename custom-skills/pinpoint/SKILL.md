@@ -19,7 +19,7 @@ Use the labels and the proof rules in `../feature-map/SKILL.md` ("Labels"). Read
    - More than one match, or no words from the user: ask which part. Offer the closest names.
    - No match: search the source. If you find the part, tell the user that the map does not have it, and continue. If you do not find it, say so and stop. Do not explain a part that you cannot find.
 3. Set the edge of the part. Include the part and its direct connections. Name the parts beyond them, but do not explain them.
-4. Compare the **Checked** commit of the part's rows with the current code: `git diff --stat <commit> -- <files of this part>`. Include uncommitted changes. If the files changed, treat each old claim about them as not checked.
+4. Compare the **Checked** commit of the part's rows with the current code: `git diff --stat <commit> -- <files of this part>`. Include uncommitted changes. If the rule "When a row is current" in `../maintain-feature-map/SKILL.md` makes a row stale, treat each old claim about it as not checked.
 
 ## 2. Read the source
 

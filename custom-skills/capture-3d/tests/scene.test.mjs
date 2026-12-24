@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { kindOf, scaffold } from '../scene.mjs'
+import { isZoom, kindOf, scaffold } from '../scene.mjs'
 
 const script = join(dirname(fileURLToPath(import.meta.url)), '..', 'scene.mjs')
 
@@ -34,6 +34,9 @@ say('observe', renderer)
 const dir = mkdtempSync(join(tmpdir(), 'scene-test-'))
 writeFileSync(join(dir, 'page.html'), PAGE)
 writeFileSync(join(dir, 'blue.html'), '<!doctype html><title>Other</title><style>body{margin:0;height:300vh}canvas{position:fixed;inset:0;width:100vw;height:100vh;background:#00f}</style><canvas></canvas><script>document.querySelector("canvas").getContext("2d")</script>')
+// The same scene in a page that does not scroll, with a wheel that zooms and an opaque dark canvas
+const ZOOM = PAGE.replace('height:300vh', 'height:100vh').replace('5 + scrollY / 100', 'window.z ??= 5').replace('getClearAlpha: () => 0', 'getClearAlpha: () => 1').replace("getClearColor: () => new Color('000000')", "getClearColor: (c) => { c.h = '0a0b0c'; return c }").replace('(() => {', 'addEventListener("wheel", (e) => { window.z *= e.deltaY > 0 ? 1.4 : 0.7 });(() => {')
+writeFileSync(join(dir, 'zoom.html'), ZOOM)
 const at = (name) => pathToFileURL(join(dir, name)).href
 const run = (...args) => new Promise((done) => {
   const child = spawn(process.execPath, [script, ...args])
@@ -45,6 +48,8 @@ const run = (...args) => new Promise((done) => {
 const started = {
   read: run('read', at('page.html'), join(dir, 'read'), '--stops', '3'),
   own: run('read', at('page.html'), join(dir, 'own'), '--stops', '1', '--originals'),
+  zoom: run('read', at('zoom.html'), join(dir, 'zoom'), '--stops', '3'),
+  zoomSame: run('compare', at('zoom.html'), join(dir, 'zoom.html'), join(dir, 'zoom-same'), '--stops', '3'),
   same: run('compare', at('page.html'), join(dir, 'page.html'), join(dir, 'same'), '--stops', '2'),
   other: run('compare', at('page.html'), join(dir, 'blue.html'), join(dir, 'other'), '--stops', '2'),
 }
@@ -77,6 +82,24 @@ test('only --originals saves the shapes, and the build then uses and marks them'
   assert.doesNotMatch(plain.html, /private study only/)
   assert.match(plain.html, /new THREE\.BoxGeometry\(1, 2, 3\)/)
   assert.ok(plain.missing.some((m) => /^Tri 2: a shape with 3 points/.test(m)))
+})
+
+test('a wheel that only zooms is not a camera path, and the clear colour reaches the build', async (t) => {
+  const [r, same] = await Promise.all([started.zoom, started.zoomSame])
+  if (noBrowser(r)) return t.skip('no Chromium on this machine')
+  assert.equal(r.status, 0, r.stderr)
+  const s = JSON.parse(readFileSync(join(dir, 'zoom', 'scene.json'), 'utf8'))
+  assert.deepEqual([s.zoom, s.stops.length, s.motion.camera.onScroll], [true, 1, false])
+  assert.match(r.stdout, /the wheel only zooms/)
+  assert.deepEqual(s.clear, { color: '#0a0b0c', alpha: 1 })
+  assert.match(scaffold(s).html, /setClearColor\('#0a0b0c', 1\)/)
+  assert.equal(JSON.parse(readFileSync(join(dir, 'zoom-same', 'scene-score.json'), 'utf8')).rows.length, 1)
+})
+
+test('a move forward, to the side or with a turn is a path and not a zoom', () => {
+  const from = { position: [0, 0, 5], ahead: [0, 0, -1], fov: 40 }
+  assert.equal(isZoom(from, { ...from, position: [0, 0, 9] }), true)
+  for (const to of [{ position: [0, 0, 2] }, { position: [2, 0, 9] }, { position: [0, 0, 9], ahead: [0, 1, 0] }, {}]) assert.equal(isZoom(from, { ...from, ...to }), false)
 })
 
 test('compare gives a page 100 against itself, and little against another picture', async (t) => {

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { hidingSigns, noteProblems, qaProblems } from '../../root-cause/check.mjs'
+import { fileURLToPath } from 'node:url'
+import { hidingSigns, noteProblems, placeProblems, qaProblems } from '../../root-cause/check.mjs'
 import { project } from './factory.testkit.mjs'
 
 const NOTE = {
@@ -51,6 +53,29 @@ test('a complete note passes, and a guess, a gap or a missing place does not', (
   assert.match(bad({ Fix: 'It adds both.' }), /must start with "cause:" or "workaround:"/)
   assert.match(bad({ Cause: 'outside: Safari 17 returns null.' }), /so the fix is a "workaround:"/)
   assert.deepEqual(noteProblems(note({ Cause: 'outside: Safari 17 returns null.', Fix: 'workaround: ask again.' })), [])
+})
+
+test('a note must name a line and a test that exist, and a proof must be a prediction', () => {
+  assert.match(noteProblems(note({ Proof: 'It works now.' })).join(), /has no prediction/)
+  assert.match(noteProblems(note({ Cause: '`sum.mjs:1` I believe it, but this is unproven.' })).join(), /not proven/)
+  const bad = (changes) => placeProblems(note(changes), (f) => (f === 'sum.mjs' ? 3 : null), (f) => f === 'tests/sum.test.mjs').join('\n')
+  assert.equal(bad({}), '')
+  assert.equal(bad({ Test: 'none: no test can see it.', Cause: 'outside: Safari 17.' }), '')
+  assert.equal(bad({ Cause: '`sum.mjs:1:5` returns early.' }), '')
+  assert.match(bad({ Cause: '`nothing.mjs:9` is wrong.' }), /does not exist/)
+  assert.match(bad({ Cause: '`sum.mjs:9999` is wrong.' }), /line 9999 of sum\.mjs, which has 3 lines/)
+  assert.match(bad({ Test: '`tests/none.test.mjs`' }), /names no file that exists/)
+})
+
+test('the note script reads the project, also for a line that the fix deleted, and sees new files', (t) => {
+  const p = project(t, { start: false })
+  writeFileSync(join(p.dir, 'check.mjs'), '')
+  writeFileSync(join(p.dir, 'x.test.mjs'), 'await sleep(5)\n')
+  writeFileSync(join(p.dir, 'note.md'), note({ Cause: '`check.mjs:2` stops early.', Test: '`x.test.mjs`' }))
+  const run = () => spawnSync(process.execPath, [fileURLToPath(new URL('../../root-cause/check.mjs', import.meta.url)), 'note.md', 'main'], { cwd: p.dir, encoding: 'utf8' })
+  assert.equal(run().stdout.trim(), 'x.test.mjs:1 adds a delay. Remove it, or name the file in "Guards" with the correct state that it handles')
+  writeFileSync(join(p.dir, 'x.test.mjs'), 'run()\n')
+  assert.equal(run().status, 0)
 })
 
 test('changes that can hide a symptom are found, and normal code is not', () => {

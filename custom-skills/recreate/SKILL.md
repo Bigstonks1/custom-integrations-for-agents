@@ -76,12 +76,18 @@ Each round:
 2. Fix the cause of that difference. One round can fix more than one, if they have the same cause.
 3. Score again. If the score went down, undo the change.
 
-**Stop** when the score reaches the target, or when 3 rounds one after the other do not raise it. Then run the score one last time with all the options.
+### When to stop
+
+Stop when the score reaches the target, or when 3 rounds one after the other do not raise it.
+
+### After the last round
+
+Run the score one last time with all the options.
 
 - `autonomous`: end there.
 - `mixed` and `manual`: open `side-by-side.html`, name the worst differences, and let the user decide: good enough, or continue with what they name.
 
-What the score means: 100 is the same structure, and 0 is no nearer than two pages that have nothing to do with each other. Text length and pictures differ with stand-ins, so 80 to 90 is a near rebuild. **Never change the build only to please the score**, for example with hidden text or empty boxes.
+What the score means: 100 is the same structure, and 0 is no nearer than two pages that have nothing to do with each other. Text length and pictures differ with stand-ins, so 80 to 90 is a near rebuild. The score compares the shapes of the letters, not the name of the font, so a stand-in font that looks alike loses little. **Never change the build only to please the score**, for example with hidden text or empty boxes.
 
 ## The originals
 

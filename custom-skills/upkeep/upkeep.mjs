@@ -2,7 +2,8 @@
 // Node 18+, no packages. It changes no skill.
 //
 //   status                      each skill and CLAUDE.md: did the user confirm it, and did it change since then?
-//   check [skill ...]           dead links, skills that do not exist, installed copies that differ. With names: also the related skills
+//   check [skill ...]           dead links and sections, skills that do not exist, installed copies that differ, and rules that
+//                               two skills repeat. With names: also the related skills
 //   sources [skill ...]         ask GitHub what changed in the projects that a skill names with a commit
 //   wishes <item>               what the user wants from it: approved lessons of self-improve, and confirmed answers
 //   confirm <item> --case <situation> --want <the user's words> --result agree|explained|changed|open
@@ -51,6 +52,28 @@ function linkedPaths(text) {
   return [...links, ...names].map((l) => l.split('#')[0]).filter((l) => !/[<>*]/.test(l))
 }
 
+const HEADING = /^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$/gm
+const headings = (text) => [...text.replace(FENCE, '').matchAll(HEADING)].map((m) => m[1])
+// As GitHub makes the address of a heading
+const anchor = (heading) => heading.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s/g, '-')
+const plainHeading = (heading) => heading.replace(/^\d+[a-z]?\.\s+/, '').replace(/[`*]/g, '').toLowerCase()
+
+// The sections of Markdown files that a text points to: a link with "#", or "<heading>" in a named file or skill.
+function deadSections(text, from, skillsDir) {
+  const prose = text.replace(FENCE, '')
+  const problems = []
+  for (const [, path, id] of prose.matchAll(/\]\(([^)\s#]*)#([^)\s]+)\)/g)) {
+    if (/^[a-z]+:/i.test(path) || /[<>*]/.test(path)) continue
+    const file = path ? resolve(dirname(from), path) : from
+    if (file.endsWith('.md') && existsSync(file) && !headings(read(file)).some((h) => anchor(h) === id)) problems.push(`${path}#${id}`)
+  }
+  for (const [, name, target] of prose.matchAll(/"([A-Z][^"\n]{2,60})" in (?:the )?`([\w./-]+)`/g)) {
+    const file = target.endsWith('.md') ? resolve(dirname(from), target) : join(skillsDir, target, 'SKILL.md')
+    if (existsSync(file) && !headings(read(file)).some((h) => plainHeading(h) === name.toLowerCase())) problems.push(`"${name}" in ${target}`)
+  }
+  return problems
+}
+
 // `label` gives the name of a file in a message. `extra` holds files outside the skills, such as a README.
 export function linkProblems(skillsDir, { names = skillNames(skillsDir), extra = [], label = (f) => slashes(relative(skillsDir, f)) } = {}) {
   const problems = []
@@ -61,6 +84,7 @@ export function linkProblems(skillsDir, { names = skillNames(skillsDir), extra =
     for (const link of linkedPaths(text)) {
       if (!existsSync(resolve(dirname(file), link)) && !(skill && existsSync(resolve(skillsDir, skill, link)))) problems.push(`${label(file)}: ${link} does not exist.`)
     }
+    for (const section of deadSections(text, file, skillsDir)) problems.push(`${label(file)}: there is no section ${section}.`)
     for (const [, folder, path] of text.matchAll(/<(this|skills|[\w-]+) folder>\/([\w./-]+\.\w+)/g)) {
       if (folder === 'this' && !skill) continue
       const base = folder === 'skills' ? skillsDir : join(skillsDir, folder === 'this' ? skill : folder)
@@ -101,6 +125,71 @@ export function related(dir, name) {
   const names = (from, to) => markdown(join(dir, from)).some((f) => new RegExp(`(\`/?${to}\`|\\.\\./${to}/|<${to} folder>|/${to}[ \`])`).test(withoutSources(read(f))))
   return known.filter((k) => k !== name && (names(name, k) || names(k, name)))
 }
+
+// ---------- repeated rules ----------
+
+// Shorter sentences are mostly common phrases, such as "If there is more than one, ask which one."
+const MIN_WORDS = 11
+const NEAR = 0.6
+const ALLOWED = join('upkeep', 'repeats.json')
+const wordsOf = (text) => text.replace(/\]\([^)]*\)/g, ' ').toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}'_.-]*[\p{L}\p{N}]|[\p{L}\p{N}]/gu) ?? []
+
+// The sentences of a Markdown text, with their lines. Headings, examples in code blocks and sources are not rules.
+export function sentences(text) {
+  const blank = (part) => part.replace(/[^\n]/g, ' ')
+  const prose = text.replace(/^---\n[^]*?\n---/, blank).replace(FENCE, blank).replace(/^## Sources?\s*$[^]*/m, blank).replace(/^#.*$/gm, blank)
+  const found = []
+  // A paragraph can continue on the next line. A list item, a table cell and a quote start a new one.
+  for (const block of prose.matchAll(/(?:(?!\n[ \t]*(?:\n|[-*+>|][ \t]|\d+\.[ \t]|$))[^|])+/g)) {
+    let at = block.index
+    for (const part of block[0].split(/(?<=[.!?][*"')]*)(?=\s+[*"'`[(]*[\p{Lu}])/u)) {
+      const words = wordsOf(part)
+      if (words.length >= MIN_WORDS) found.push({ line: text.slice(0, at + part.search(/\S/)).split('\n').length, text: part.replace(/\s+/g, ' ').replace(/^ ?(?:[-*+>]|\d+\.) /, '').trim(), words, key: words.join(' ') })
+      at += part.length
+    }
+  }
+  return found
+}
+
+// The share of word pairs that two sentences have in common, so that the order counts too.
+const pairs = (words) => new Set(words.slice(1).map((w, i) => `${words[i]} ${w}`))
+function likeness(a, b) {
+  if (Math.min(a.size, b.size) / Math.max(a.size, b.size) < NEAR / (2 - NEAR)) return 0
+  let both = 0
+  for (const p of a) if (b.has(p)) both++
+  return (2 * both) / (a.size + b.size)
+}
+
+// Rules that more than one skill has. `exact`: the same words. `near`: almost the same words, so a person must look.
+// The user can keep a repeat on purpose: upkeep/repeats.json is a list of { "text", "why" }. `unused` are its old entries.
+export function repeats(dir, names = skillNames(dir)) {
+  const allowed = readJson(join(dir, ALLOWED), [])
+  if (!Array.isArray(allowed) || allowed.some((a) => !a?.text?.trim() || !a.why?.trim())) refuse(`${slashes(join(dir, ALLOWED))} must be a list of { "text": <the sentence>, "why": <the reason> }.`)
+  const kept = new Set(allowed.map((a) => wordsOf(a.text).join(' ')))
+  // A sentence that points to another skill is the cure and not the problem, and a credit is not a rule.
+  const known = skillNames(dir)
+  const points = (s) => /github\.com\//.test(s.text) || [...s.text.matchAll(/`\/?([a-z][\w-]*)`|\.\.\/([\w-]+)\//g)].some((m) => (m[1] ?? m[2]) !== s.skill && known.includes(m[1] ?? m[2]))
+  const all = known.flatMap((skill) => markdown(join(dir, skill)).flatMap((file) => sentences(read(file)).map((s) => ({ ...s, skill, at: `${slashes(relative(dir, file))}:${s.line}` })))).filter((s) => !points(s))
+  const groups = new Map()
+  for (const s of all) groups.set(s.key, [...(groups.get(s.key) ?? []), s])
+  const unused = allowed.filter((a) => !groups.has(wordsOf(a.text).join(' '))).map((a) => a.text)
+  const rules = [...groups.values()].filter((g) => !kept.has(g[0].key)).map((g) => ({ g, pairs: pairs(g[0].words), skills: new Set(g.map((s) => s.skill)) }))
+  const keptPairs = [...kept].map((k) => pairs(k.split(' ')))
+  const wanted = (skills) => [...skills].some((s) => names.includes(s))
+  const exact = rules.filter((r) => r.skills.size > 1 && wanted(r.skills)).map(({ g }) => ({ text: g[0].text, at: g.map((s) => s.at) }))
+  const near = []
+  for (let i = 0; i < rules.length; i++) for (let j = i + 1; j < rules.length; j++) {
+    const [a, b] = [rules[i], rules[j]]
+    const skills = new Set([...a.skills, ...b.skills])
+    if (skills.size < 2 || !wanted(skills)) continue
+    const like = likeness(a.pairs, b.pairs)
+    // Two versions of one sentence that the user keeps on purpose are no news
+    if (like >= NEAR && !keptPairs.some((k) => likeness(k, a.pairs) >= NEAR && likeness(k, b.pairs) >= NEAR)) near.push({ like, a: a.g[0], b: b.g.find((s) => s.skill !== a.g[0].skill) ?? b.g[0] })
+  }
+  return { exact, near: near.sort((x, y) => y.like - x.like).map(({ like, a, b }) => ({ like: Math.round(like * 100), a: { text: a.text, at: a.at }, b: { text: b.text, at: b.at } })), unused }
+}
+
+export const repeatLine = (r) => `"${r.text}" is in ${r.at.join(' and ')}.`
 
 // ---------- sources ----------
 
@@ -248,8 +337,12 @@ const commands = {
     const same = existsSync(installed) && realpathSync.native(installed) === realpathSync.native(dir)
     const copies = same ? [] : wanted.flatMap((n) => (!existsSync(join(installed, n)) ? [`${n} is not installed.`] : fingerprint(join(installed, n), true) !== fingerprint(join(dir, n), true) ? [`${n}: the installed copy differs from the source.`] : []))
     if (problems.length) process.exitCode = 1
+    const { exact, near, unused } = repeats(dir, wanted)
     return [
       ...section('Broken', problems, 'nothing'), ...section('Installed copies', copies, same ? 'this is the installed folder' : 'all equal'), ...section('Look at these', nameHints(dir, wanted), 'nothing'),
+      ...section('The same rule in two skills. The user decides: one home, or both on purpose', exact.map(repeatLine), 'nothing'),
+      ...section('Almost the same rule. It can be correct', near.map((n) => `${n.like}% alike\n    ${n.a.at}: "${n.a.text}"\n    ${n.b.at}: "${n.b.text}"`), 'nothing'),
+      ...(unused.length ? section(`Old entries of ${slashes(ALLOWED)}, which no skill has now`, unused) : []),
       ...names.flatMap((n) => section(`Compare the rules of ${n} with`, related(dir, n), 'no other skill')), ...reminder(),
     ].join('\n')
   },

@@ -36,7 +36,7 @@ If the user types nothing, ask which target to use. If the user describes a bug,
 2. Find its `map/README.md`. If it is missing, or says "Partial map", offer `/feature-map`. If the user says no, stop.
 3. **Scan the source for hidden dependencies.** Do this before you trust the map. Start from the code of the target, and search in both directions: what it uses, and what uses it. Look for shared modules, schemas, migrations, config, flags, stores, topics, and other readers of the same data.
 4. Make the list of **target rows**: the map rows of the target, and of each dependency that the scan found. If a dependency has no row, the map is not current.
-5. Check that the target rows are current. For each row, compare the commit in its **Checked** column with the code. Look at the files in **Source**, and at the files that the scan found.
+5. Check that the target rows are current. For each row, compare the commit in its **Checked** column with the code. Look at the files in **Source**, and at the files that the scan found. Use the rule "When a row is current" in `../maintain-feature-map/SKILL.md`. An old commit alone does not make a row old.
    - For an area or `full`, compare with the code now, including uncommitted changes.
    - For `diff`, compare with the merge base. The changes in the branch do not make a row old, because they are what you test. A row that was checked on the branch, and still matches the code now, is also current. An item that only the branch adds does not need a row.
 6. If a target row is not current, name it, and offer `/maintain-feature-map`. For `diff`, recommend a run on the base branch. A bug in the branch then does not go into the map as correct behavior. If the user says no, stop.

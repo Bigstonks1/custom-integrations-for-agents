@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { nameHints, readSources, related, sourceReport } from '../upkeep.mjs'
+import { nameHints, readSources, related, repeats, sentences, sourceReport } from '../upkeep.mjs'
 
 const SCRIPT = fileURLToPath(new URL('../upkeep.mjs', import.meta.url))
 const skill = (name, body = '', head = '') => `---\nname: ${name}\ndescription: Does ${name}.\n${head}---\n\n${body}\n`
@@ -37,7 +37,7 @@ test('the check finds dead links, wrong names and installed copies that differ',
   assert.match(text, /search\/SKILL\.md: "name" is not the folder name/)
   assert.match(text, /search: the installed copy differs/)
   assert.match(text, /notes is not installed/)
-  assert.doesNotMatch(text, /same/)
+  assert.doesNotMatch(text, /^- same\b/m)
   assert.equal(w.run('check', 'other').status, 2)
 })
 
@@ -54,6 +54,45 @@ test('a sentence that names a missing or a user-only skill is shown', (t) => {
   assert.match(hints[1], /only the user can start it/)
   assert.deepEqual(related(w.skills, 'a'), ['b', 'c', 'd'])
   assert.match(w.run('check', 'c').text, /Compare the rules of c with:\n- a/)
+})
+
+const RULE = 'Stop when the score reaches the target, or when 3 rounds one after the other do not raise it.'
+
+test('a rule in two skills is shown with both places, and only the user can keep it', (t) => {
+  const w = world(t, {
+    a: skill('a', `# Title\n\n- **Stop** when the score reaches the target, or when 3 rounds one\n  after the other do not raise it. Then rest.`),
+    b: skill('b', `Look first. ${RULE}`),
+    c: skill('c', RULE.replace('3 rounds', '5 rounds')),
+    d: skill('d', `\`\`\`\n${RULE}\n\`\`\`\n\n## Sources\n\n${RULE}`),
+  })
+  const { exact, near } = repeats(w.skills)
+  assert.deepEqual(exact.map((r) => r.at), [['a/SKILL.md:8', 'b/SKILL.md:6']])
+  assert.deepEqual(near.map((n) => [n.a.at, n.b.at]), [['a/SKILL.md:8', 'c/SKILL.md:6']])
+  assert.deepEqual(repeats(w.skills, ['d']), { exact: [], near: [], unused: [] })
+  const shown = w.ok('check')
+  assert.match(shown, /The user decides[^]*a\/SKILL\.md:8 and b\/SKILL\.md:6[^]*% alike/)
+  w.write('repo/skills/upkeep/repeats.json', JSON.stringify([{ text: RULE, why: 'on purpose' }, { text: 'gone', why: 'old' }]))
+  const kept = repeats(w.skills)
+  assert.deepEqual([kept.exact, kept.unused], [[], ['gone']])
+  w.write('repo/skills/upkeep/repeats.json', JSON.stringify([{ text: RULE }]))
+  assert.match(w.run('check').text, /REFUSED: .*"why"/)
+})
+
+test('a pointer to another skill, a short phrase and two places in one skill are not repeats', (t) => {
+  const pointer = 'Ask how many subagents to start, and do it as the `c` skill says in its first part.'
+  const w = world(t, { a: skill('a', `${pointer}\nIf there is more than one, ask which one.\n\n${RULE}\n\n${RULE}`), b: skill('b', `${pointer}\nIf there is more than one, ask which one.`), c: skill('c') })
+  assert.deepEqual(repeats(w.skills), { exact: [], near: [], unused: [] })
+  assert.equal(sentences('| One cell with a rule that is long enough to count as one | x |\n').length, 1)
+})
+
+test('a link to a section that is gone is broken, and a correct one is not', (t) => {
+  const w = world(t, {
+    a: skill('a', '[ok](../b/SKILL.md#when-to-stop) [own](#my-part) [dead](../b/SKILL.md#gone) "When to stop" in the `b` skill, "Old part" in `../b/SKILL.md`.\n\n## My part'),
+    b: skill('b', '## 2. When to stop\n\n## When to stop'),
+  })
+  const { status, text } = w.run('check')
+  assert.equal(status, 1)
+  assert.deepEqual(text.match(/there is no section .*/g), ['there is no section ../b/SKILL.md#gone.', 'there is no section "Old part" in ../b/SKILL.md.'])
 })
 
 test('a source line gives the project, the commit and the names', () => {
