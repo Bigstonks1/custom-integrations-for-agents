@@ -27,6 +27,7 @@ A skill with `disable-model-invocation: true` cannot be started with the Skill t
 | `qa` | "Is this behaviour correct?" | Use `spec.md`. If it does not say, choose, and put the question in `summary.md`. |
 | `qa` | A ticket for a failure that did not happen again | Put it in `summary.md`, with the number of tries. It is not a factory ticket, because a `fix` needs a proven cause. |
 | `test-rules` | If an expensive test is worth it | `autonomous`: the builder writes the test. `mixed` and `manual`: the builder stops and returns the cost, and you ask the user. |
+| `test-rules` | A yes to delete a test that earns no place | No agent deletes it, in each mode. The builder returns its name, the reason and the proof, and you put them in `summary.md`. |
 | `ui-skills-root` | A yes to the public registry | `autonomous`: no question, and only for what no installed skill covers. `mixed` and `manual`: ask the user. |
 | `domain-modeling` | A yes to delete an old ADR | `autonomous`: delete it on the run branch, and name it in `summary.md`. `mixed` and `manual`: ask the user. |
 | `domain-modeling` | A yes to an ADR | Write it on the run branch if a choice is hard to undo. Name it in `summary.md`. |

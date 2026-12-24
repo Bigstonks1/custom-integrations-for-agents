@@ -89,6 +89,24 @@ Agree the interface ("seams") with the user first, then do one vertical slice at
 
 Never change a test only to match a wrong implementation. Never weaken an assertion unless the required behavior changed, and say why.
 
+## Prune tests
+
+Use this when the user asks to clean up tests, or when a test you read breaks "What earns a test". Look only at the tests of the task, unless the user asks for the whole suite.
+
+1. Name the real bug that the test can catch. If you can name one, keep the test.
+2. Prove the problem. Work in a copy, or undo each trial edit.
+   - **Tautology:** break the behavior that the test names. The test still passes.
+   - **Near-duplicate:** break the behavior. Both tests fail for the same reason, and the second one has no case of its own.
+   - **Implementation detail:** change the internals and keep every result. The test fails.
+   - **Glue code or a library:** name the code that the test runs. No line of it is a decision of this project.
+3. If no other test protects a behavior that matters, correct the test. Do not delete it.
+4. Show one list: the test, the reason, the proof, and "delete" or "correct". Ask the user before you delete a test.
+5. Run the remaining tests after the change.
+
+In full automation, delete only a test that git has in a commit and that has a proof. Name each one in the report. A run of `software-factory` is different: it deletes no test, and lists them in its summary.
+
+A slow test, or a test that fails only sometimes, is not a reason to delete it. Find the cause.
+
 ## Report
 
 Name the test that failed before the fix, and the failure. Name the run that passes after. If you could not show a failure first, say why, and name the check you used instead.
