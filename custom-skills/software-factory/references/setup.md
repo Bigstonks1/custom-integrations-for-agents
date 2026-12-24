@@ -18,6 +18,7 @@ Do not ask for these. Find them, and use them in the questions:
 - Earlier picks of the user in `.factory/taste.md`. They say what the user likes.
 - The crafts that decide if the result is good (charts, interface, text, music), the installed skills that cover them, and the briefs in `docs/craft/`.
 - The files that a ticket must not change without the user: CI, the config of the linter, types and tests, deploy files, secrets. These go in `guard.protectedFiles`.
+- The `visualize-work` skill: is it installed, and does the project have a `.visualize-work/world.json`?
 - Another hook on `PreToolUse` in the project. The guard works next to it.
 - The size: about how many tickets, and how many of them can run at the same time.
 
@@ -93,13 +94,14 @@ If the end is `merged` and the mode is `autonomous`, say it in plain words: "Cod
 | Which files must a ticket not change without you? | `guard.protectedFiles` | The files that you found, by name. |
 | How far can the run go? | `limits` | 3 tries for each ticket, 12 tickets, and a total number of subagents (`maxAgents`). For the total, take 3 for each expected ticket. Add the researchers, prototypes and testers, and 1 for each control build. Give the number for this idea. |
 
-**Screen 5: text, workarounds and diagrams**
+**Screen 5: text, workarounds, diagrams and the live view**
 
 | Question | Setting | Options |
 |---|---|---|
 | What happens when a text breaks the writing rules? | `writing` | Stop the step until it is correct (`block`, recommended) / Continue, and list it in the report (`warn`) / No check (`off`) |
 | A bug has a cause that a ticket cannot correct. Can I use a workaround? | `guard.workarounds` | Ask me, and park the ticket if I am away (`ask`, recommended) / Yes, and list it in the report (`allow`) / No (`block`) |
 | How do I draw the diagrams? | `diagrams` | The options of the `diagramming` skill (`text`, `mermaid`, `excalidraw`, `drawio`), or none (`off`) |
+| Do you want to see the agents work, live in the browser? Leave it out if `visualize-work` is not installed. | `watch` | Name one world that fits this project, or the world that it has. **Yes** (`true`): each agent is a worker in a small world, and you see the tickets and who waits for you. It only reads, and uses no tokens during the run / **No** (`false`): you see only this session. Recommend "yes" for two or more builders. |
 
 Name what the rules cover: the spec, tickets, commit messages, code comments, Markdown and the pull request. Recommend `warn` if the project writes its docs in a language other than English. If the project has its own style for commits, the builders follow it, and the length of the title still counts.
 
@@ -127,13 +129,24 @@ Write the settings to a temporary file, then run `F settings save <file>`:
     "newDependencies": "ask",
     "workarounds": "ask"
   },
-  "writing": "block", "diagrams": "text", "controlBuilds": false,
+  "writing": "block", "diagrams": "text", "watch": true, "controlBuilds": false,
   "checks": ["npm test", "npm run lint"], "prepare": "npm ci"
 }
 ```
 
-If you did not ask about the formal check, set `model` to `false`.
+If you did not ask about the formal check, set `model` to `false`. Do the same with `watch`.
 
 `checks` and `prepare` are facts that you found, and the script runs them. Show them with the other settings, because the user must see each command that runs. Then ask one question: "Do I start with these settings?"
 
 If the hook is on, run `F guard show`, show the entry, and ask: "Do I add this hook to `<file>` until the run ends?" The answer on screen 4 is not a yes to this change. After a clear yes: `F guard install --answer "<their words>"`. Then run `F start` as its own command. It refuses if Claude Code does not run the hook.
+
+## 5. The live view, if `watch` is on
+
+Do this before `F start`. After the start, the guard stops each change in the user's checkout.
+
+1. **No world yet:** follow `../../visualize-work/SKILL.md`, steps 1 to 4. Ask its questions now. The yes to `watch` did not answer them.
+2. **A world exists:** use it. Do not ask again.
+3. If `controlBuilds` is on, set `show.detail` in `world.json` to `tools`. The names and files of the agents can tell the user which build is which.
+4. Run its `serve` command, and give the user the address. The page shows the run when it starts.
+
+The live view is not a check. If it breaks during the run, tell the user, and continue the run.

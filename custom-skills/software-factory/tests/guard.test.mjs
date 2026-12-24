@@ -182,3 +182,9 @@ test('a subagent writes the model only until its stage passes, and never its res
   writeFileSync(p.files('run.json'), JSON.stringify({ ...run, stages: { model: { result: 'pass' } } }))
   assert.match(write(p, file, { agent: 'w1' }), /^deny: .*does not write the notes/)
 })
+
+test('the live view can start during a run, but its world cannot change', (t) => {
+  const p = building(t)
+  assert.equal(shell(p, 'node "/home/me/.claude/skills/visualize-work/work.mjs" serve'), '')
+  assert.match(write(p, join(p.dir, '.visualize-work', 'world.json')), /user's checkout/)
+})

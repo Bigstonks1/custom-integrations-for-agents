@@ -1,6 +1,6 @@
 ---
 name: software-factory
-description: End-to-end autonomous development in this Claude Code session, from an idea to a branch, a pull request or a merge. Asks how to run (grilling, craft research, ab-test, a formal check of the design, review, verify and QA, self-improve, end point, subagents, and if the run is autonomous, manual or mixed), then plans tickets, builds them with tests in git worktrees, checks them, and reports. Can be resumed. Start with /software-factory <idea> or /software-factory resume.
+description: End-to-end autonomous development in this Claude Code session, from an idea to a branch, a pull request or a merge. Asks how to run (grilling, craft research, ab-test, a formal check of the design, review, verify and QA, self-improve, end point, subagents, a live view of the agents, and if the run is autonomous, manual or mixed), then plans tickets, builds them with tests in git worktrees, checks them, and reports. Can be resumed. Start with /software-factory <idea> or /software-factory resume.
 disable-model-invocation: true
 argument-hint: "<idea or spec path> | resume | settings"
 ---
@@ -46,6 +46,8 @@ Read [`references/setup.md`](references/setup.md). It has the questions, and how
 `F settings` prints a confirm code. Use it only after the user said yes to exactly these settings.
 
 **The setup answers are the user's yes** for the subagents, the commits on the run branch, and the end point that they picked. Other skills ask about these again. Do not ask twice: [`references/other-skills.md`](references/other-skills.md) has the answer to give for each one.
+
+**If `watch` is on,** the user wants to see the agents work. Make the world and open the page before step 2, as part 5 of `references/setup.md` says.
 
 ## Mode
 
@@ -224,7 +226,7 @@ If the user changes how the run works, save the new settings, show them, and run
 
 ## Resume
 
-1. Run `F status`. It shows the settings, the tickets and the next step. The settings of the run stay the same. Do not ask the setup again.
+1. Run `F status`. It shows the settings, the tickets and the next step. The settings of the run stay the same. Do not ask the setup again. If `watch` is on, run the `serve` command of `visualize-work`, and give the user the address.
 2. Read `spec.md`, and the files of the open tickets.
 3. A ticket in "building" has no builder if this session did not start one. Run `F release <id> --reason "the session stopped"`. Its worktree keeps the work, and it costs no try. Tell the next builder to read that work first.
 4. Compare the state with git: `git worktree list` and `git log --oneline <run branch>`. **Git is right, not the state:**

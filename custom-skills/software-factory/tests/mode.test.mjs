@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { ALONE, project } from './factory.testkit.mjs'
@@ -13,6 +14,21 @@ function builtAndChecked(p, id) {
   p.ok('test', id)
   p.ok('check', id, '--by', 'carol', '--pass', '--evidence', 'seen')
 }
+
+test('a run that the user wants to watch needs a world before it starts', (t) => {
+  const p = project(t, { start: false })
+  p.no(/"watch" must be true or false/, 'settings', 'save', p.json('s.json', { ...ALONE, watch: 'yes' }))
+  p.ok('settings', 'save', p.json('s.json', { ...ALONE, watch: true }))
+  const shown = p.ok('settings')
+  assert.match(shown, /Watch the agents live in the browser: on/)
+  const start = ['start', 'r1', '--idea', 'x', '--base', 'main', '--confirm', shown.match(/--confirm (\w+)/)[1]]
+  p.no(/no world yet/, ...start)
+  mkdirSync(join(p.dir, '.visualize-work'))
+  writeFileSync(join(p.dir, '.visualize-work', 'world.json'), '{}')
+  const viewer = p.ok(...start).match(/give them the address: node "(.*work\.mjs)" serve/)[1]
+  p.plan(['a'])
+  assert.match(spawnSync(process.execPath, [viewer, 'facts'], { cwd: p.dir, encoding: 'utf8' }).stdout, /Factory run: r1, 1 tickets/)
+})
 
 test('a mode refuses the settings that go against it', (t) => {
   const p = project(t, { start: false })

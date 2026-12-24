@@ -92,7 +92,7 @@ function settingsProblems(s) {
   const onlyKnown = (value, known, prefix = '') => {
     for (const key of Object.keys(value)) if (!known.includes(key)) problems.push(`"${prefix}${key}" is not a setting. Use: ${known.join(', ')}.`)
   }
-  onlyKnown(s, ['mode', 'stages', 'approvals', 'end', 'subagents', 'limits', 'guard', 'writing', 'diagrams', 'controlBuilds', 'checks', 'prepare'])
+  onlyKnown(s, ['mode', 'stages', 'approvals', 'end', 'subagents', 'limits', 'guard', 'writing', 'diagrams', 'watch', 'controlBuilds', 'checks', 'prepare'])
   const [stages, limits, guard] = ['stages', 'limits', 'guard'].map((k) => (s[k] && typeof s[k] === 'object' ? s[k] : {}))
   onlyKnown(stages, Object.keys(SWITCHES), 'stages.')
   onlyKnown(limits, ['triesPerTicket', 'maxTickets', 'maxAgents'], 'limits.')
@@ -101,6 +101,7 @@ function settingsProblems(s) {
   for (const [key, most] of [['triesPerTicket', 10], ['maxTickets', 100], ['maxAgents', MAX_AGENTS]]) if (!Number.isInteger(limits[key]) || limits[key] < 1 || limits[key] > most) problems.push(`"limits.${key}" must be a whole number from 1 to ${most}.`)
   // Settings from before this stage existed do not have it, and then it is off.
   if (stages.model !== undefined && typeof stages.model !== 'boolean') problems.push('"stages.model" must be true or false.')
+  if (s.watch !== undefined && typeof s.watch !== 'boolean') problems.push('"watch" must be true or false.')
   if (s.controlBuilds !== undefined && typeof s.controlBuilds !== 'boolean') problems.push('"controlBuilds" must be true or false.')
   if (s.controlBuilds && !['gaps', 'all'].includes(stages.research)) problems.push('"controlBuilds" compares a build with and without craft rules, so "stages.research" must be on.')
   if (typeof guard.hook !== 'boolean') problems.push('"guard.hook" must be true or false.')
@@ -733,10 +734,20 @@ const label = (s) => [
   `New dependencies: ${s.guard.newDependencies}`,
   `Writing rules (STE, comments, commits, pull request): ${s.writing}`,
   `Diagrams: ${s.diagrams}`,
+  `Watch the agents live in the browser: ${s.watch ? 'on' : 'off'}`,
   `A fix that only hides a symptom: ${s.guard.workarounds}`,
   `Checks: ${s.checks.join(' ; ')}`,
   `Prepare a worktree with: ${s.prepare || 'nothing'}`,
 ].join('\n')
+
+const WATCH = fileURLToPath(new URL('../../visualize-work/work.mjs', import.meta.url))
+
+// After the start, the guard lets nobody write the world into the user's checkout.
+function requireWorld(settings) {
+  if (!settings.watch) return
+  if (!existsSync(WATCH)) refuse(`"watch" is on, but the visualize-work skill is not installed: there is no ${WATCH}. Install it, or ask the user to set "watch" to false.`)
+  if (!existsSync(join(root.path, '.visualize-work', 'world.json'))) refuse('"watch" is on, but this project has no world yet. Follow visualize-work/SKILL.md, steps 1 to 4, and then start again.')
+}
 
 function requireText(value, flag) {
   return value?.trim() ? value.trim() : refuse(`Add ${flag} with text.`)
@@ -876,6 +887,7 @@ const commands = {
     const settings = savedSettings() ?? refuse('There are no saved settings. Do the setup first.')
     if (o.confirm !== confirmCode(settings)) refuse(wrongCode)
     requireGuard(settings)
+    requireWorld(settings)
     const active = activeRun()
     if (active) refuse(`Run "${active.id}" is active. Continue it (status), or end it (abandon --answer <words>).`)
     if (existsSync(at('runs', id))) refuse(`Run "${id}" exists. Use a different name.`)
@@ -889,7 +901,7 @@ const commands = {
     for (const folder of ['tickets', 'evidence', 'hidden', 'craft', 'model']) mkdirSync(runDir(run, folder), { recursive: true })
     writeJson(runDir(run, 'run.json'), run)
     const dirty = git(root.path, 'status', '--porcelain', '--untracked-files=no').out
-    return `Run ${id} started.\nRun branch: ${run.branch}\nRun worktree: ${tree}\nNotes, spec and tickets: ${runDir(run)}${dirty ? '\nWARNING: your checkout has changes that are not committed. The run does not see them. Tell the user.' : ''}\nNext: ${nextStep(run)}`
+    return `Run ${id} started.\nRun branch: ${run.branch}\nRun worktree: ${tree}\nNotes, spec and tickets: ${runDir(run)}${dirty ? '\nWARNING: your checkout has changes that are not committed. The run does not see them. Tell the user.' : ''}${settings.watch ? `\nThe user wants to watch. Run this, and give them the address: node "${WATCH}" serve` : ''}\nNext: ${nextStep(run)}`
   },
 
   status() {

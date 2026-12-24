@@ -26,6 +26,7 @@ A skill with `disable-model-invocation: true` cannot be started with the Skill t
 | `qa` | Where tickets go, priorities, and a yes to send | Write a proven bug as a factory ticket of the kind `fix`. Give the cause from the QA report to its builder as an idea to test. Do not send it to a tracker. Critical, high and medium bugs in the change get a ticket now. Put the others in `summary.md`. |
 | `qa` | "Is this behaviour correct?" | Use `spec.md`. If it does not say, choose, and put the question in `summary.md`. |
 | `domain-modeling` | A yes to an ADR | Write it on the run branch if a choice is hard to undo. Name it in `summary.md`. |
+| `visualize-work` | Which world, and what it shows | Ask the user in the setup, before `F start`. If the project has a world, do not ask. |
 | `self-improve` | Approval and proof | See "In a software-factory run" in its file |
 
 If a skill in this table is not installed, do the stage without it, and say so in the evidence of the stage.

@@ -98,6 +98,7 @@ Know what the app does, and prove that it works.
 | [qa](custom-skills/qa/SKILL.md) | `/qa <area>`, `diff`, `full` or `retest <ticket>`. Finds bugs in the running app, and writes tickets |
 | [root-cause](custom-skills/root-cause/SKILL.md) | Finds and proves the cause of a bug, then fixes the cause and not the symptom. Script that checks a cause note: Node 18+, git |
 | [statechart](custom-skills/statechart/SKILL.md) | `/statechart`. Checks a TLA+ model or a Lean 4 proof, and draws it. Needs Node 22.18+, and mise or elan for its tools |
+| [visualize-work](custom-skills/visualize-work/SKILL.md) | Shows your agents live, as workers in a small world in the browser. You choose the world: a restaurant, an assembly line, a town of your folders, or one made for your project. Reads local session files only. Script: Node 18+ |
 
 ### Automate
 
@@ -105,7 +106,7 @@ Let agents work alone, inside your limits.
 
 | Skill | Note |
 |---|---|
-| [software-factory](custom-skills/software-factory/SKILL.md) | `/software-factory <idea>`. From an idea to a branch, a pull request or a merge. Autonomous, manual or mixed. Uses craft-research, ab-test, qa and self-improve, and can prove a risky design with statechart before the build. Needs the scripts of craft-research, root-cause, ste-writing and comment-rules. A settings file and an optional guard hook keep the agents inside your limits. Script: Node 18+, git |
+| [software-factory](custom-skills/software-factory/SKILL.md) | `/software-factory <idea>`. From an idea to a branch, a pull request or a merge. Autonomous, manual or mixed. Uses craft-research, ab-test, qa and self-improve, can prove a risky design with statechart before the build, and can show its agents live with visualize-work. Needs the scripts of craft-research, root-cause, ste-writing and comment-rules. A settings file and an optional guard hook keep the agents inside your limits. Script: Node 18+, git |
 | [self-improve](custom-skills/self-improve/SKILL.md) | `/self-improve`. Finds lessons in a session and edits skills or project checks, with a log, undo and redo. Proves an edit with a replay that another agent judges without labels. `prune` finds rules that no longer help. Optional hook. Script: Node 18+ |
 | [upkeep](custom-skills/upkeep/SKILL.md) | `/upkeep`. Checks that the skills and CLAUDE.md agree with each other, are up to date, and still do what you want. Asks you about real situations, and fixes only what you approve. Edits through self-improve. Script: Node 18+ |
 
